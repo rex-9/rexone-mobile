@@ -59,7 +59,7 @@ class AppStyles {
   // ===== BUTTON STYLES =====
   ButtonStyle get buttonPrimary => ElevatedButton.styleFrom(
     backgroundColor: Design.colors.primary,
-    foregroundColor: Design.colors.glowWhite,
+    foregroundColor: Design.colors.onPrimary,
     minimumSize: Size(double.infinity, Design.spacing.buttonHeight),
     padding: EdgeInsets.symmetric(
       horizontal: Design.spacing.xl,
@@ -67,7 +67,7 @@ class AppStyles {
     ),
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(Design.spacing.radiusMedium),
-      side: BorderSide(color: Design.colors.glass.border, width: 1),
+      side: BorderSide(color: Design.colors.primaryDark, width: 1),
     ),
     textStyle: Design.typo.button.copyWith(
       fontWeight: FontWeight.w700,

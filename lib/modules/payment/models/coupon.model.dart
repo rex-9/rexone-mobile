@@ -1,5 +1,35 @@
 import 'package:rexone_mobile/constants/constants.dart';
 
+class CouponMetadata {
+  final String? status;
+  final String? syncError;
+  final String? failedAt;
+  final String? syncedAt;
+
+  const CouponMetadata({
+    this.status,
+    this.syncError,
+    this.failedAt,
+    this.syncedAt,
+  });
+
+  factory CouponMetadata.fromJson(Map<String, dynamic> json) {
+    return CouponMetadata(
+      status: json[PaymentKeys.status]?.toString(),
+      syncError: json[PaymentKeys.syncError]?.toString(),
+      failedAt: json[PaymentKeys.failedAt]?.toString(),
+      syncedAt: json[PaymentKeys.syncedAt]?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    if (status != null) PaymentKeys.status: status,
+    if (syncError != null) PaymentKeys.syncError: syncError,
+    if (failedAt != null) PaymentKeys.failedAt: failedAt,
+    if (syncedAt != null) PaymentKeys.syncedAt: syncedAt,
+  };
+}
+
 class CouponModel {
   final String id;
   final String title;
@@ -19,7 +49,7 @@ class CouponModel {
   final bool active;
   final bool exhausted;
   final bool expired;
-  final Map<String, dynamic>? metadata;
+  final CouponMetadata? metadata;
 
   const CouponModel({
     required this.id,
@@ -91,7 +121,9 @@ class CouponModel {
       exhausted: json[PaymentKeys.exhausted] == true,
       expired: json[PaymentKeys.expired] == true,
       metadata: json[PaymentKeys.metadata] is Map
-          ? Map<String, dynamic>.from(json[PaymentKeys.metadata] as Map)
+          ? CouponMetadata.fromJson(
+              Map<String, dynamic>.from(json[PaymentKeys.metadata] as Map),
+            )
           : null,
     );
   }
@@ -115,6 +147,6 @@ class CouponModel {
     PaymentKeys.active: active,
     PaymentKeys.exhausted: exhausted,
     PaymentKeys.expired: expired,
-    if (metadata != null) PaymentKeys.metadata: metadata,
+    if (metadata != null) PaymentKeys.metadata: metadata!.toJson(),
   };
 }

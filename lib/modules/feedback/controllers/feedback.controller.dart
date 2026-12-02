@@ -1,11 +1,13 @@
 // lib/modules/feedback/controllers/feedback.controller.dart
 import 'dart:io' show Platform;
+import 'dart:ui' show PlatformDispatcher;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:rexone_mobile/constants/constants.dart';
 import 'package:rexone_mobile/design/design.dart';
 import 'package:rexone_mobile/helpers/helpers.dart';
+import '../models/feedback.model.dart';
 import '../services/feedback.service.dart';
 
 class FeedbackController extends GetxController {
@@ -48,6 +50,10 @@ class FeedbackController extends GetxController {
       isSubmitting.value = true;
 
       final appVersion = AppInfo.version;
+      final currentRoute = Get.currentRoute.isNotEmpty ? Get.currentRoute : '/';
+      final localeTag =
+          Get.locale?.toLanguageTag() ??
+          PlatformDispatcher.instance.locale.toLanguageTag();
 
       String os = 'unknown';
       if (!kIsWeb) {
@@ -58,15 +64,10 @@ class FeedbackController extends GetxController {
       final payload = <String, dynamic>{
         FeedbackKeys.content: content,
         FeedbackKeys.rating: rating.value,
-        FeedbackKeys.page: Get.currentRoute,
+        FeedbackKeys.page: currentRoute,
         FeedbackKeys.os: os,
         FeedbackKeys.appVersion: appVersion,
-        FeedbackKeys.metadata: {
-          FeedbackKeys.currentRoute: Get.currentRoute,
-          FeedbackKeys.timestamp: AppDateTime.toUtcIso(DateTime.now()),
-          FeedbackKeys.buildNumber: AppInfo.versionCode,
-          FeedbackKeys.fullVersion: AppInfo.fullVersion,
-        },
+        FeedbackKeys.metadata: FeedbackMetadata(locale: localeTag).toJson(),
       };
 
       final response = await _service.submitFeedback(payload);

@@ -18,3 +18,4 @@ export 'app_pagy_list_view.dart';
 export 'app_search_bar.dart';
 export 'app_dropdown.dart';
 export 'app_avatar.dart';
+export 'app_tooltip.dart';

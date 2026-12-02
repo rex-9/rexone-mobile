@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:rexone_mobile/constants/constants.dart';
 import 'package:rexone_mobile/design/design.dart';
+import 'package:rexone_mobile/models/models.dart';
 import 'package:rexone_mobile/routes/app.routes.dart';
 import 'package:rexone_mobile/services/services.dart';
 
@@ -215,12 +216,13 @@ class HomePage extends GetView<AuthController> {
       final log = Get.find<LogService>();
       await log.logError(
         'Manual test log from HomePage',
-        context: {
-          'source': 'dev_button',
-          'route': Get.currentRoute,
-          'user': controller.currentUser.value?.email ?? 'unknown',
-        },
-        severity: 'info',
+        metadata: LogMetadata(
+          component: LogConstants.homePage,
+          action: LogConstants.devButton,
+          endpoint: Get.currentRoute,
+          userId: controller.currentUser.value?.id,
+        ),
+        severity: LogConstants.severityInfo,
       );
       AppSnackbar.success('Test log sent to backend');
     } catch (e) {

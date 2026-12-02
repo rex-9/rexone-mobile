@@ -60,12 +60,8 @@ class _NotificationPageState extends State<NotificationPage> {
   }
 
   Widget? _resolveBadge(NotificationModel item) {
-    final typeStr = (item.metadata['type'] ??
-            item.metadata['category'] ??
-            item.metadata['operation_type'] ??
-            '')
-        .toString()
-        .toLowerCase();
+    final typeStr =
+        (item.metadata.type ?? item.operationType ?? '').toLowerCase();
     if (typeStr.isEmpty) return null;
 
     if (typeStr.contains('error') || typeStr.contains('fail')) {
@@ -93,11 +89,9 @@ class _NotificationPageState extends State<NotificationPage> {
   void _showDetailBottomSheet(NotificationModel item) {
     final colors = context.colors;
     final typo = context.typo;
-    final ctaText = item.ctaText?.isNotEmpty == true
-        ? item.ctaText!
-        : (item.metadata['cta_text'] as String?)?.isNotEmpty == true
-            ? item.metadata['cta_text'] as String
-            : AppLocales.notification.openLink.tr;
+    final ctaText = item.metadata.ctaText?.isNotEmpty == true
+        ? item.metadata.ctaText!
+        : AppLocales.notification.openLink.tr;
     final badge = _resolveBadge(item);
 
     showModalBottomSheet<void>(
@@ -394,7 +388,10 @@ class _NotificationPageState extends State<NotificationPage> {
         onTap: () => _controller.changeFilter(filter),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
-          padding: EdgeInsets.symmetric(vertical: Design.spacing.sm),
+          padding: EdgeInsets.symmetric(
+            horizontal: Design.spacing.xs,
+            vertical: Design.spacing.sm,
+          ),
           decoration: BoxDecoration(
             color: isActive
                 ? colors.primary.withValues(alpha: 0.15)
@@ -408,11 +405,15 @@ class _NotificationPageState extends State<NotificationPage> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(
-                label,
-                style: typo.labelLarge.copyWith(
-                  color: isActive ? colors.primary : colors.textSecondary,
-                  fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: typo.labelLarge.copyWith(
+                    color: isActive ? colors.primary : colors.textSecondary,
+                    fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
+                  ),
                 ),
               ),
               if (badgeCount != null && badgeCount > 0) ...[
@@ -575,11 +576,9 @@ class _NotificationPageState extends State<NotificationPage> {
                       item.link!.isNotEmpty) ...[
                     SizedBox(height: Design.spacing.sm),
                     AppButton(
-                      text: item.ctaText?.isNotEmpty == true
-                          ? item.ctaText!
-                          : (item.metadata['cta_text'] as String?)?.isNotEmpty == true
-                              ? item.metadata['cta_text'] as String
-                              : AppLocales.notification.openLink.tr,
+                      text: item.metadata.ctaText?.isNotEmpty == true
+                          ? item.metadata.ctaText!
+                          : AppLocales.notification.openLink.tr,
                       type: EButtonType.secondary,
                       icon: Design.icons.openLink,
                       onPressed: () => _controller.handleNotificationTap(item),

@@ -79,8 +79,12 @@ class AppDialog {
     required Color foreground,
     required IconData icon,
   }) {
+    final resolvedBackground = Color.alphaBlend(
+      background,
+      context.colors.surface,
+    );
     return _showOsDialog<void>(
-      backgroundColor: background,
+      backgroundColor: resolvedBackground,
       title: Row(
         children: [
           Icon(icon, color: foreground),
@@ -333,9 +337,7 @@ class AppDialog {
                 onPressed: action.onPressed,
                 isDestructiveAction:
                     action.style?.foregroundColor?.resolve({}) ==
-                        Design.colors.error ||
-                    action.style?.foregroundColor?.resolve({}) ==
-                        Colors.red,
+                        Design.colors.error,
                 child: action.child ?? const Text(''),
               );
             }

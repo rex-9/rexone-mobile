@@ -9,6 +9,7 @@ class AppInputField extends StatelessWidget {
   const AppInputField({
     super.key,
     this.label,
+    this.tooltip,
     required this.hint,
     this.onChanged,
     this.error,
@@ -32,6 +33,7 @@ class AppInputField extends StatelessWidget {
   });
 
   final String? label;
+  final String? tooltip;
   final String hint;
   final Function(String)? onChanged;
   final String? error;
@@ -94,7 +96,16 @@ class AppInputField extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(label!, style: context.typo.labelMedium),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(label!, style: context.typo.labelMedium),
+                  if (tooltip != null && tooltip!.isNotEmpty) ...[
+                    SizedBox(width: Design.spacing.xs),
+                    AppTooltip(content: tooltip),
+                  ],
+                ],
+              ),
               SizedBox(height: Design.spacing.xs),
               inputWidget,
             ],

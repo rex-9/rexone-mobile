@@ -11,6 +11,7 @@ class AppRatingSlider extends StatelessWidget {
     this.max = 10.0,
     this.divisions = 9,
     this.label,
+    this.tooltip,
   });
 
   final double value;
@@ -19,6 +20,7 @@ class AppRatingSlider extends StatelessWidget {
   final double max;
   final int divisions;
   final String? label;
+  final String? tooltip;
 
   static (String emoji, String text) getSentiment(int rating) {
     if (rating <= 2) return ('😞', 'Needs Work');
@@ -41,12 +43,15 @@ class AppRatingSlider extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             if (label != null)
-              Text(
-                label!,
-                style: context.typo.caption.copyWith(
-                  color: context.colors.textSecondary,
-                  fontWeight: FontWeight.w500,
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(label!, style: context.typo.labelMedium),
+                  if (tooltip != null && tooltip!.isNotEmpty) ...[
+                    SizedBox(width: Design.spacing.xs),
+                    AppTooltip(content: tooltip),
+                  ],
+                ],
               ),
             Container(
               padding: EdgeInsets.symmetric(
@@ -93,8 +98,8 @@ class AppRatingSlider extends StatelessWidget {
             inactiveTrackColor: context.colors.primary.withValues(alpha: 0.2),
             thumbColor: context.colors.primary,
             overlayColor: context.colors.primary.withValues(alpha: 0.2),
-            activeTickMarkColor: Colors.transparent,
-            inactiveTickMarkColor: Colors.transparent,
+            activeTickMarkColor: context.colors.transparent,
+            inactiveTickMarkColor: context.colors.transparent,
             trackHeight: Design.spacing.xs,
             thumbShape: RoundSliderThumbShape(
               enabledThumbRadius: Design.spacing.sm,

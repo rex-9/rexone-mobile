@@ -182,30 +182,47 @@ class NotificationController extends GetxController {
       return;
     }
 
-    unreadCount.value++;
-
-    if (event.data != null && event.data is Map) {
+    if (event.data != null) {
       try {
         final notiMap = <String, dynamic>{
           ApiKeys.id: event.id,
+          NotificationKeys.notificationId: event.notificationId,
           NotificationKeys.title: event.title,
           NotificationKeys.message: event.message,
           NotificationKeys.link: event.link,
+          NotificationKeys.operationId: event.operationId,
+          NotificationKeys.operationType: event.operationType,
+          NotificationKeys.operationStatus: event.operationStatus,
           NotificationKeys.clients: event.clients,
           NotificationKeys.metadata: event.data,
           NotificationKeys.createdAt: event.createdAt,
         };
         final newNotification = NotificationModel.fromJson(notiMap);
+        final operationId = newNotification.operationId;
+        final existingIndex = notifications.indexWhere(
+          (n) =>
+              n.id == newNotification.id ||
+              (operationId != null &&
+                  operationId.isNotEmpty &&
+                  n.operationId == operationId),
+        );
+
+        if (existingIndex == -1) {
+          unreadCount.value++;
+        }
 
         if (currentFilter.value != NotificationConstants.filterRead) {
-          // Check if already in list
-          if (!notifications.any((n) => n.id == newNotification.id)) {
+          if (existingIndex != -1) {
+            notifications[existingIndex] = newNotification;
+          } else {
             notifications.insert(0, newNotification);
           }
         }
       } catch (e) {
         debugPrint('⚠️ [NotificationController] Socket parse error: $e');
       }
+    } else {
+      unreadCount.value++;
     }
 
     // Refresh count from server to stay perfectly accurate

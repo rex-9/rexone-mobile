@@ -1,6 +1,64 @@
 import 'package:rexone_mobile/constants/constants.dart';
 import 'package:rexone_mobile/helpers/helpers.dart';
 
+class AssetMetadata {
+  final int? width;
+  final int? height;
+  final double? durationSecs;
+  final int? bitrate;
+  final int? channels;
+  final int? sampleRate;
+  final double? fps;
+  final String? codec;
+  final String? language;
+  final String? content;
+  final String? originalFilename;
+
+  const AssetMetadata({
+    this.width,
+    this.height,
+    this.durationSecs,
+    this.bitrate,
+    this.channels,
+    this.sampleRate,
+    this.fps,
+    this.codec,
+    this.language,
+    this.content,
+    this.originalFilename,
+  });
+
+  factory AssetMetadata.fromJson(Map<String, dynamic> json) {
+    return AssetMetadata(
+      width: (json[AssetKeys.width] as num?)?.toInt(),
+      height: (json[AssetKeys.height] as num?)?.toInt(),
+      durationSecs: (json[AssetKeys.durationSecs] as num?)?.toDouble(),
+      bitrate: (json[AssetKeys.bitrate] as num?)?.toInt(),
+      channels: (json[AssetKeys.channels] as num?)?.toInt(),
+      sampleRate: (json[AssetKeys.sampleRate] as num?)?.toInt(),
+      fps: (json[AssetKeys.fps] as num?)?.toDouble(),
+      codec: json[AssetKeys.codec]?.toString(),
+      language: json[AssetKeys.language]?.toString(),
+      content: json[AssetKeys.content]?.toString(),
+      originalFilename: json[AssetKeys.originalFilename]?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    if (width != null) AssetKeys.width: width,
+    if (height != null) AssetKeys.height: height,
+    if (durationSecs != null) AssetKeys.durationSecs: durationSecs,
+    if (bitrate != null) AssetKeys.bitrate: bitrate,
+    if (channels != null) AssetKeys.channels: channels,
+    if (sampleRate != null) AssetKeys.sampleRate: sampleRate,
+    if (fps != null) AssetKeys.fps: fps,
+    if (codec != null) AssetKeys.codec: codec,
+    if (language != null) AssetKeys.language: language,
+    if (content != null) AssetKeys.content: content,
+    if (originalFilename != null) AssetKeys.originalFilename: originalFilename,
+  };
+}
+
 class ChildAssetModel {
   final String id;
   final String url;
@@ -81,7 +139,7 @@ class AssetModel {
   final String? assetableId;
   final String? parentAssetId;
   final String? createdById;
-  final Map<String, dynamic>? metadata;
+  final AssetMetadata? metadata;
   final Map<String, dynamic>? children;
   final DateTime? createdAt;
   final DateTime? updatedAt;
@@ -273,7 +331,9 @@ class AssetModel {
       parentAssetId: json[AssetKeys.parentAssetId]?.toString(),
       createdById: json[AssetKeys.createdById]?.toString(),
       metadata: json[AssetKeys.metadata] is Map
-          ? Map<String, dynamic>.from(json[AssetKeys.metadata] as Map)
+          ? AssetMetadata.fromJson(
+              Map<String, dynamic>.from(json[AssetKeys.metadata] as Map),
+            )
           : null,
       children: json[AssetKeys.children] is Map
           ? Map<String, dynamic>.from(json[AssetKeys.children] as Map)
@@ -303,7 +363,7 @@ class AssetModel {
       if (assetableId != null) AssetKeys.assetableId: assetableId,
       if (parentAssetId != null) AssetKeys.parentAssetId: parentAssetId,
       if (createdById != null) AssetKeys.createdById: createdById,
-      if (metadata != null) AssetKeys.metadata: metadata,
+      if (metadata != null) AssetKeys.metadata: metadata!.toJson(),
       if (children != null) AssetKeys.children: children,
     };
   }
@@ -325,7 +385,7 @@ class AssetModel {
     String? createdById,
     String? status,
     String? parentAssetId,
-    Map<String, dynamic>? metadata,
+    AssetMetadata? metadata,
     Map<String, dynamic>? children,
     DateTime? createdAt,
     DateTime? updatedAt,

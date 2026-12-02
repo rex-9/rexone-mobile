@@ -99,4 +99,9 @@ class PaymentKeys {
   static const remainingAttempts = 'remaining_attempts';
   static const cooldownRemaining = 'cooldown_remaining';
   static const metadata = 'metadata';
+
+  // ===== Canonical Payment::Coupon::Metadata keys (Law U15) =====
+  static const syncError = 'sync_error';
+  static const failedAt = 'failed_at';
+  static const syncedAt = 'synced_at';
 }

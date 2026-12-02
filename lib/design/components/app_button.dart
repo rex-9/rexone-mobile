@@ -90,14 +90,14 @@ class AppButton extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon),
+          Icon(icon, size: 18),
           SizedBox(width: Design.spacing.sm),
-          Text(text!, style: context.typo.button),
+          Text(text!, style: Design.typo.button),
         ],
       );
     }
 
-    return Text(text ?? '', style: context.typo.button);
+    return Text(text ?? '', style: Design.typo.button);
   }
 
   static Widget osTextButton({
@@ -105,17 +105,19 @@ class AppButton extends StatelessWidget {
     required Widget child,
   }) {
     if (isIOS) {
+      final fgColor = Get.theme.colorScheme.primary;
       return CupertinoButton(
         onPressed: onPressed,
         padding: EdgeInsets.symmetric(
           horizontal: Design.spacing.sm,
           vertical: Design.spacing.sm,
         ),
-        child: DefaultTextStyle(
-          style: Design.typo.labelLarge.copyWith(
-            color: Get.theme.colorScheme.primary,
+        child: IconTheme.merge(
+          data: IconThemeData(color: fgColor),
+          child: DefaultTextStyle(
+            style: Design.typo.labelLarge.copyWith(color: fgColor),
+            child: child,
           ),
-          child: child,
         ),
       );
     }
@@ -221,7 +223,7 @@ class _InteractivePrimaryButtonState extends State<_InteractivePrimaryButton> {
               : const [],
         ),
         child: Material(
-          color: Colors.transparent,
+          color: Design.colors.transparent,
           child: InkWell(
             onTap: widget.onPressed,
             onHighlightChanged: (highlighted) {
@@ -236,15 +238,22 @@ class _InteractivePrimaryButtonState extends State<_InteractivePrimaryButton> {
                 vertical: Design.spacing.md,
               ),
               child: Center(
-                child: DefaultTextStyle(
-                  style: Design.typo.button.copyWith(
+                child: IconTheme.merge(
+                  data: IconThemeData(
                     color: isEnabled
-                        ? Colors.white
-                        : Colors.white.withValues(alpha: 0.6),
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.2,
+                        ? context.colors.onPrimary
+                        : context.colors.onPrimary.withValues(alpha: 0.6),
                   ),
-                  child: widget.child,
+                  child: DefaultTextStyle(
+                    style: Design.typo.button.copyWith(
+                      color: isEnabled
+                          ? context.colors.onPrimary
+                          : context.colors.onPrimary.withValues(alpha: 0.6),
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.2,
+                    ),
+                    child: widget.child,
+                  ),
                 ),
               ),
             ),
@@ -275,6 +284,7 @@ class _InteractiveNeonButtonState extends State<_InteractiveNeonButton> {
   @override
   Widget build(BuildContext context) {
     final isEnabled = widget.onPressed != null;
+    final colors = context.colors;
 
     return AnimatedScale(
       scale: (_isPressed && isEnabled) ? 0.97 : 1.0,
@@ -286,20 +296,20 @@ class _InteractiveNeonButtonState extends State<_InteractiveNeonButton> {
         decoration: BoxDecoration(
           color: (_isPressed && isEnabled)
               ? Design.colors.primary
-              : Design.colors.glass.card,
+              : colors.glassCard,
           borderRadius: BorderRadius.circular(Design.spacing.radiusMedium),
           border: Border.all(
             color: (_isPressed && isEnabled)
                 ? Design.colors.primary
-                : Design.colors.glass.border,
+                : colors.glassBorder,
             width: 1,
           ),
           boxShadow: (_isPressed && isEnabled)
               ? Design.colors.shadows.neon
-              : const [],
+              : colors.cardShadow,
         ),
         child: Material(
-          color: Colors.transparent,
+          color: Design.colors.transparent,
           child: InkWell(
             onTap: widget.onPressed,
             onHighlightChanged: (highlighted) {
@@ -314,13 +324,22 @@ class _InteractiveNeonButtonState extends State<_InteractiveNeonButton> {
                 vertical: Design.spacing.md,
               ),
               child: Center(
-                child: DefaultTextStyle(
-                  style: Design.typo.button.copyWith(
-                    color: Design.colors.glowWhite,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.2,
+                child: IconTheme.merge(
+                  data: IconThemeData(
+                    color: (_isPressed && isEnabled)
+                        ? colors.onPrimary
+                        : (isEnabled ? colors.textPrimary : colors.textMuted),
                   ),
-                  child: widget.child,
+                  child: DefaultTextStyle(
+                    style: Design.typo.button.copyWith(
+                      color: (_isPressed && isEnabled)
+                          ? colors.onPrimary
+                          : (isEnabled ? colors.textPrimary : colors.textMuted),
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.2,
+                    ),
+                    child: widget.child,
+                  ),
                 ),
               ),
             ),
@@ -364,7 +383,7 @@ class _InteractiveSecondaryButtonState
         decoration: BoxDecoration(
           color: (_isPressed && isEnabled)
               ? Design.colors.primary.withValues(alpha: 0.15)
-              : Colors.transparent,
+              : Design.colors.transparent,
           borderRadius: BorderRadius.circular(Design.spacing.radiusMedium),
           border: Border.all(
             color: isEnabled
@@ -377,7 +396,7 @@ class _InteractiveSecondaryButtonState
               : const [],
         ),
         child: Material(
-          color: Colors.transparent,
+          color: Design.colors.transparent,
           child: InkWell(
             onTap: widget.onPressed,
             onHighlightChanged: (highlighted) {
@@ -392,14 +411,21 @@ class _InteractiveSecondaryButtonState
                 vertical: Design.spacing.md,
               ),
               child: Center(
-                child: DefaultTextStyle(
-                  style: Design.typo.button.copyWith(
+                child: IconTheme.merge(
+                  data: IconThemeData(
                     color: isEnabled
                         ? Design.colors.primary
                         : Design.colors.primary.withValues(alpha: 0.4),
-                    fontWeight: FontWeight.w600,
                   ),
-                  child: widget.child,
+                  child: DefaultTextStyle(
+                    style: Design.typo.button.copyWith(
+                      color: isEnabled
+                          ? Design.colors.primary
+                          : Design.colors.primary.withValues(alpha: 0.4),
+                      fontWeight: FontWeight.w600,
+                    ),
+                    child: widget.child,
+                  ),
                 ),
               ),
             ),

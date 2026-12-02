@@ -94,5 +94,16 @@ void main() {
       expect(Design.typo.caption.fontWeight, AppFontWeights.regular);
       expect(Design.typo.caption.height, AppLineHeights.normal);
     });
+
+    test('Day and Night glass tokens provide high-contrast theme-aware surfaces', () {
+      expect(Design.colors.day.glass.card, const Color(0xF5FFFFFF));
+      expect(Design.colors.day.glass.border, const Color(0xF2E5E7EB));
+      expect(Design.colors.night.glass.card, const Color(0x61230C14));
+      expect(Design.colors.night.glass.border, const Color(0x38FF2238));
+      expect(
+        Design.colors.day.glass.card,
+        isNot(equals(Design.colors.night.glass.card)),
+      );
+    });
   });
 }

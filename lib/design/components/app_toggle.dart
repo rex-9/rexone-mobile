@@ -42,8 +42,8 @@ class AppToggle extends StatelessWidget {
       return CupertinoSwitch(
         value: value,
         onChanged: onChanged,
-        activeTrackColor: activeColor ?? CupertinoColors.systemBlue,
-        inactiveTrackColor: trackColor ?? CupertinoColors.systemGrey4,
+        activeTrackColor: activeColor ?? Design.colors.primary,
+        inactiveTrackColor: trackColor ?? Design.theme.colors.border,
       );
     }
     return Switch(

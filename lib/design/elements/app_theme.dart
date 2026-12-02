@@ -41,8 +41,11 @@ ThemeData _buildLightTheme() {
     scaffoldBackgroundColor: Design.colors.day.background,
     colorScheme: ColorScheme.light(
       primary: Design.colors.primary,
+      onPrimary: Design.colors.onPrimary,
       secondary: Design.colors.secondary,
+      onSecondary: Design.colors.onSecondary,
       error: Design.colors.error,
+      onError: Design.colors.onError,
       surface: Design.colors.day.surface,
       onSurface: Design.colors.day.textPrimary,
       onSurfaceVariant: Design.colors.day.textSecondary,
@@ -65,12 +68,14 @@ ThemeData _buildLightTheme() {
       foregroundColor: Design.colors.day.textPrimary,
       elevation: 0,
       centerTitle: false,
-      titleTextStyle: Design.typo.headline4,
+      titleTextStyle: Design.typo.headline4.copyWith(
+        color: Design.colors.day.textPrimary,
+      ),
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
         backgroundColor: Design.colors.primary,
-        foregroundColor: Colors.white,
+        foregroundColor: Design.colors.onPrimary,
         minimumSize: Size(double.infinity, Design.spacing.buttonHeight),
         padding: EdgeInsets.symmetric(
           horizontal: Design.spacing.buttonHorizontal,
@@ -156,7 +161,9 @@ ThemeData _buildLightTheme() {
         borderRadius: BorderRadius.circular(Design.spacing.radiusMedium),
       ),
       backgroundColor: Design.colors.day.textPrimary,
-      contentTextStyle: Design.typo.bodyMedium.copyWith(color: Colors.white),
+      contentTextStyle: Design.typo.bodyMedium.copyWith(
+        color: Design.colors.onPrimary,
+      ),
     ),
   );
 }
@@ -168,8 +175,11 @@ ThemeData _buildDarkTheme() {
     scaffoldBackgroundColor: Design.colors.night.background,
     colorScheme: ColorScheme.dark(
       primary: Design.colors.primary,
+      onPrimary: Design.colors.onPrimary,
       secondary: Design.colors.secondary,
+      onSecondary: Design.colors.onSecondary,
       error: Design.colors.error,
+      onError: Design.colors.onError,
       surface: Design.colors.night.surface,
       onSurface: Design.colors.night.textPrimary,
       onSurfaceVariant: Design.colors.night.textSecondary,
@@ -217,7 +227,7 @@ ThemeData _buildDarkTheme() {
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
         backgroundColor: Design.colors.primary,
-        foregroundColor: Colors.white,
+        foregroundColor: Design.colors.onPrimary,
         minimumSize: Size(double.infinity, Design.spacing.buttonHeight),
         padding: EdgeInsets.symmetric(
           horizontal: Design.spacing.buttonHorizontal,
@@ -306,8 +316,10 @@ ThemeData _buildDarkTheme() {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(Design.spacing.radiusMedium),
       ),
-      backgroundColor: Design.colors.night.textPrimary,
-      contentTextStyle: Design.typo.bodyMedium.copyWith(color: Colors.white),
+      backgroundColor: Design.colors.night.card,
+      contentTextStyle: Design.typo.bodyMedium.copyWith(
+        color: Design.colors.night.textPrimary,
+      ),
     ),
   );
 }

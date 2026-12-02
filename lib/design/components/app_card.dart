@@ -89,7 +89,7 @@ class AppCard extends StatelessWidget {
         margin: margin,
         decoration: cardDecoration,
         child: Material(
-          color: Colors.transparent,
+          color: colors.transparent,
           borderRadius: BorderRadius.circular(innerRadius),
           clipBehavior: Clip.antiAlias,
           child: InkWell(

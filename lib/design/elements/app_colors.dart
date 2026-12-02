@@ -13,8 +13,19 @@ class AppColors {
   Color get secondary => const Color(0xFFFF4D2E);
   Color get accent => const Color(0xFFFF0D2D);
 
-  // ===== NEON GLOW COLORS =====
+  // ===== BASE & CONTRAST TOKENS =====
   Color get transparent => const Color(0x00000000);
+  Color get white => const Color(0xFFFFFFFF);
+  Color get black => const Color(0xFF000000);
+  Color get onPrimary => white;
+  Color get onSecondary => white;
+  Color get onSuccess => white;
+  Color get onWarning => white;
+  Color get onError => white;
+  Color get onInfo => white;
+  Color get overlay => const Color(0x59000000);
+
+  // ===== NEON GLOW COLORS =====
   Color get glowWhite => const Color(0xFFFFF2F4);
   Color get glowRuby => const Color(0xFF5C0916);
 
@@ -53,6 +64,7 @@ abstract class AppPalette {
   Color get textPrimary;
   Color get textSecondary;
   Color get textMuted;
+  AppGlassColors get glass;
   List<BoxShadow> get cardShadow;
   List<BoxShadow> get cardShadowLit;
 }
@@ -81,9 +93,11 @@ class AppDayColors extends AppPalette {
   @override
   Color get textMuted => const Color(0xFF9CA3AF);
   @override
+  AppGlassColors get glass => const AppDayGlassColors();
+  @override
   List<BoxShadow> get cardShadow => [
     BoxShadow(
-      color: Colors.black.withValues(alpha: 0.05),
+      color: const Color(0xFF000000).withValues(alpha: 0.05),
       blurRadius: 10,
       offset: const Offset(0, 3),
     ),
@@ -91,7 +105,7 @@ class AppDayColors extends AppPalette {
   @override
   List<BoxShadow> get cardShadowLit => [
     BoxShadow(
-      color: Colors.black.withValues(alpha: 0.05),
+      color: const Color(0xFF000000).withValues(alpha: 0.05),
       blurRadius: 10,
       offset: const Offset(0, 3),
     ),
@@ -127,9 +141,11 @@ class AppNightColors extends AppPalette {
   @override
   Color get textMuted => const Color(0xFFA39298);
   @override
+  AppGlassColors get glass => const AppGlassColors();
+  @override
   List<BoxShadow> get cardShadow => [
     BoxShadow(
-      color: Colors.black.withValues(alpha: 0.35),
+      color: const Color(0xFF000000).withValues(alpha: 0.35),
       blurRadius: 12,
       offset: const Offset(0, 4),
     ),
@@ -137,7 +153,7 @@ class AppNightColors extends AppPalette {
   @override
   List<BoxShadow> get cardShadowLit => [
     BoxShadow(
-      color: Colors.black.withValues(alpha: 0.35),
+      color: const Color(0xFF000000).withValues(alpha: 0.35),
       blurRadius: 12,
       offset: const Offset(0, 4),
     ),
@@ -160,6 +176,30 @@ class AppGlassColors {
   Color get border => const Color(0x38FF2238);
   Color get borderHover => const Color(0x8CFF2238);
   Color get tag => const Color(0xA6FF2238);
+  Color get tagBg => const Color(0x14FF2238);
+}
+
+/// Day Mode glassmorphism tokens synced 1:1 with Web `colors.glass.day` (Law U16).
+class AppDayGlassColors extends AppGlassColors {
+  const AppDayGlassColors();
+
+  @override
+  Color get nav => const Color(0xE6FFFFFF);
+  @override
+  Color get card => const Color(0xF5FFFFFF);
+  @override
+  Color get cardHover => const Color(0xFAFFF5F6);
+  @override
+  Color get form => const Color(0xFAFFFFFF);
+  @override
+  Color get project => const Color(0xF0FFFFFF);
+  @override
+  Color get border => const Color(0xF2E5E7EB);
+  @override
+  Color get borderHover => const Color(0x73FF2238);
+  @override
+  Color get tag => const Color(0xE6CC1125);
+  @override
   Color get tagBg => const Color(0x14FF2238);
 }
 
@@ -191,7 +231,7 @@ class Shadows {
 
   List<BoxShadow> get sm => [
     BoxShadow(
-      color: Colors.black.withValues(alpha: 0.05),
+      color: const Color(0xFF000000).withValues(alpha: 0.05),
       blurRadius: 10,
       offset: const Offset(0, 2),
     ),
@@ -199,7 +239,7 @@ class Shadows {
 
   List<BoxShadow> get md => [
     BoxShadow(
-      color: Colors.black.withValues(alpha: 0.08),
+      color: const Color(0xFF000000).withValues(alpha: 0.08),
       blurRadius: 20,
       offset: const Offset(0, 4),
     ),
@@ -207,7 +247,7 @@ class Shadows {
 
   List<BoxShadow> get lg => [
     BoxShadow(
-      color: Colors.black.withValues(alpha: 0.12),
+      color: const Color(0xFF000000).withValues(alpha: 0.12),
       blurRadius: 30,
       offset: const Offset(0, 8),
     ),

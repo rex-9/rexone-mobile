@@ -32,6 +32,12 @@ class AppThemeContextColors {
   Color get divider => _context.theme.dividerColor;
   Color get border => _context.theme.colorScheme.outline;
   Color get borderLit => _palette.borderLit;
+  Color get glassCard => _palette.glass.card;
+  Color get glassCardHover => _palette.glass.cardHover;
+  Color get glassBorder => _palette.glass.border;
+  Color get glassBorderHover => _palette.glass.borderHover;
+  Color get glassTag => _palette.glass.tag;
+  Color get glassTagBg => _palette.glass.tagBg;
   List<BoxShadow> get cardShadow => _palette.cardShadow;
   List<BoxShadow> get cardShadowLit => _palette.cardShadowLit;
   Color get textPrimary => _context.theme.colorScheme.onSurface;
@@ -43,11 +49,11 @@ class AppThemeContextColors {
   Color get onError => _context.theme.colorScheme.onError;
   Color get onSecondary => _context.theme.colorScheme.onSecondary;
   Color get success => Design.colors.success;
-  Color get onSuccess => Colors.white;
+  Color get onSuccess => Design.colors.onSuccess;
   Color get warning => Design.colors.warning;
-  Color get onWarning => Colors.white;
+  Color get onWarning => Design.colors.onWarning;
   Color get info => Design.colors.info;
-  Color get onInfo => Colors.white;
+  Color get onInfo => Design.colors.onInfo;
   Color get transparent => Design.colors.transparent;
 }
 
@@ -95,6 +101,10 @@ class AppThemeContextTypography {
   );
 
   TextStyle get labelMedium => Design.typo.labelMedium.copyWith(
+    color: _context.theme.colorScheme.onSurfaceVariant,
+  );
+
+  TextStyle get labelSmall => Design.typo.labelSmall.copyWith(
     color: _context.theme.colorScheme.onSurfaceVariant,
   );
 

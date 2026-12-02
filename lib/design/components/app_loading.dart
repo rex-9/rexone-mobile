@@ -107,7 +107,7 @@ class AppLoading extends StatelessWidget {
                 bottom: false,
                 child: LinearProgressIndicator(
                   minHeight: 2.5,
-                  backgroundColor: Colors.transparent,
+                  backgroundColor: Design.colors.transparent,
                   color: Design.colors.primary,
                 ),
               ),
@@ -120,7 +120,7 @@ class AppLoading extends StatelessWidget {
           if (isGlobalLoading.value) {
             return Positioned.fill(
               child: Container(
-                color: Colors.black.withValues(alpha: 0.35),
+                color: Design.colors.overlay,
                 alignment: Alignment.center,
                 child: AppLoadingOverlay(
                   message: globalLoadingMessage.value,

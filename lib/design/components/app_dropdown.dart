@@ -37,6 +37,7 @@ class AppDropdown<T> extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.label,
+    this.tooltip,
     this.hint,
     this.error,
     this.prefixIcon,
@@ -49,6 +50,7 @@ class AppDropdown<T> extends StatelessWidget {
   final T? value;
   final ValueChanged<T?>? onChanged;
   final String? label;
+  final String? tooltip;
   final String? hint;
   final String? error;
   final Widget? prefixIcon;
@@ -181,12 +183,15 @@ class AppDropdown<T> extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (label != null) ...[
-          Text(
-            label!,
-            style: context.typo.bodySmall.copyWith(
-              fontWeight: FontWeight.w600,
-              color: colors.textMuted,
-            ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(label!, style: context.typo.labelMedium),
+              if (tooltip != null && tooltip!.isNotEmpty) ...[
+                SizedBox(width: Design.spacing.xs),
+                AppTooltip(content: tooltip),
+              ],
+            ],
           ),
           SizedBox(height: Design.spacing.xs),
         ],

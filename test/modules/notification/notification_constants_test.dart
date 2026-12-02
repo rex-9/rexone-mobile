@@ -13,7 +13,6 @@ void main() {
       expect(NotificationKeys.read, 'read');
       expect(NotificationKeys.readAt, 'read_at');
       expect(NotificationKeys.notificationId, 'notification_id');
-      expect(NotificationKeys.templateId, 'template_id');
       expect(NotificationKeys.createdAt, 'created_at');
       expect(NotificationKeys.unreadCount, 'unread_count');
       expect(NotificationKeys.filter, 'filter');

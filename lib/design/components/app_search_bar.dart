@@ -198,7 +198,7 @@ class _AppSearchBarState extends State<AppSearchBar> {
             ),
           ),
           child: Material(
-            color: Colors.transparent,
+            color: colors.transparent,
             child: InkWell(
               borderRadius: BorderRadius.circular(Design.spacing.radiusMedium),
               onTap: widget.onFilterTap,
@@ -225,10 +225,9 @@ class _AppSearchBarState extends State<AppSearchBar> {
               constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
               child: Text(
                 '${widget.activeFilterCount}',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 10,
-                  fontWeight: FontWeight.bold,
+                style: context.typo.labelSmall.copyWith(
+                  color: colors.onPrimary,
+                  fontWeight: AppFontWeights.bold,
                 ),
                 textAlign: TextAlign.center,
               ),

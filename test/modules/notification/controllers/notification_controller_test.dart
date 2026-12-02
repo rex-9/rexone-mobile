@@ -219,12 +219,68 @@ void main() {
       expect(controller.unreadCount.value, equals(0));
     });
 
+    test(
+      'onSocketNotification upserts existing operation in place without inflating unreadCount',
+      () {
+        final queuedEvent = SocketMessage(
+          id: 'op_row_1',
+          type: SocketKeys.notification,
+          title: 'AI Response',
+          message: 'Queued...',
+          operationId: 'op-ai-99',
+          operationType: 'ai_response',
+          operationStatus: 'queued',
+          data: const {
+            NotificationKeys.ctaText: 'Open Chat',
+            NotificationKeys.roomId: 'room-1',
+          },
+          createdAt: DateTime.now().toIso8601String(),
+        );
+
+        controller.onSocketNotification(queuedEvent);
+
+        expect(controller.notifications.length, equals(1));
+        expect(controller.unreadCount.value, equals(1));
+        expect(controller.notifications.first.operationStatus, equals('queued'));
+        expect(controller.notifications.first.metadata.ctaText, equals('Open Chat'));
+
+        final completedEvent = SocketMessage(
+          id: 'op_row_1',
+          type: SocketKeys.notification,
+          title: 'AI Response Ready',
+          message: 'Your reply is ready.',
+          operationId: 'op-ai-99',
+          operationType: 'ai_response',
+          operationStatus: 'completed',
+          data: const {
+            NotificationKeys.ctaText: 'View Reply',
+            NotificationKeys.roomId: 'room-1',
+          },
+          createdAt: DateTime.now().toIso8601String(),
+        );
+
+        controller.onSocketNotification(completedEvent);
+
+        expect(controller.notifications.length, equals(1));
+        expect(controller.unreadCount.value, equals(1));
+        expect(controller.notifications.first.title, equals('AI Response Ready'));
+        expect(
+          controller.notifications.first.operationStatus,
+          equals('completed'),
+        );
+        expect(
+          controller.notifications.first.metadata.ctaText,
+          equals('View Reply'),
+        );
+      },
+    );
+
     test('handleNotificationTap marks notification as read', () async {
       final notification = NotificationModel(
         id: 'noti_1',
         title: 'Access updated',
         message: 'Your access changed.',
-        metadata: const {},
+        metadata: const NotificationMetadata(),
         createdAt: DateTime.now(),
       );
       controller.notifications.assignAll([notification]);

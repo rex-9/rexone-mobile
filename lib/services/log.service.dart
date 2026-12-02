@@ -42,12 +42,12 @@ class LogService extends GetxService {
         details.exceptionAsString(),
         error: details.exception,
         stackTrace: details.stack,
-        context: {
-          LogConstants.library: details.library ?? LogConstants.flutterFramework,
-          LogConstants.context: details.context?.toDescription(),
-          LogConstants.summary: details.summary.toString(),
-        },
-        severity: 'error',
+        metadata: LogMetadata(
+          component: details.library ?? LogConstants.flutterFramework,
+          action: details.context?.toDescription(),
+          errorType: LogConstants.flutterError,
+        ),
+        severity: LogConstants.severityError,
       );
     } catch (e) {
       debugPrint('[LogService] Error while reporting flutter error: $e');
@@ -71,8 +71,11 @@ class LogService extends GetxService {
         error.toString(),
         error: error,
         stackTrace: stackTrace,
-        context: {LogConstants.source: LogConstants.platformDispatcherError},
-        severity: 'error',
+        metadata: const LogMetadata(
+          component: LogConstants.platformDispatcherError,
+          errorType: LogConstants.platformError,
+        ),
+        severity: LogConstants.severityError,
       );
     } catch (e) {
       debugPrint('[LogService] Error while reporting platform error: $e');
@@ -88,28 +91,27 @@ class LogService extends GetxService {
     String key,
     dynamic expected,
     dynamic actual, [
-    Map<String, dynamic>? extraContext,
+    LogMetadata? extraMetadata,
   ]) async {
     await logError(
-      'Storage mismatch / corruption for key: $key',
-      context: {
-        SocketKeys.type: LogConstants.storageIssue,
-        'storageKey': key,
-        'expectedValue': expected?.toString(),
-        'actualValue': actual?.toString(),
-        ...?extraContext,
-      },
-      severity: 'error',
+      'Storage mismatch / corruption for key: $key (expected: $expected, actual: $actual)',
+      metadata: (extraMetadata ?? const LogMetadata()).copyWith(
+        component: extraMetadata?.component ?? LogConstants.getStorage,
+        action: extraMetadata?.action ?? key,
+        errorType: extraMetadata?.errorType ?? LogConstants.storageIssue,
+      ),
+      severity: LogConstants.severityError,
     );
   }
 
-  /// Central logging dispatcher with deduplication and device metadata.
+  /// Central logging dispatcher with deduplication and device metadata
+  /// strictly conforming to Client::Log::Metadata (Law U15).
   Future<void> logError(
     String message, {
     dynamic error,
     StackTrace? stackTrace,
-    Map<String, dynamic>? context,
-    String severity = 'error',
+    LogMetadata? metadata,
+    String severity = LogConstants.severityError,
   }) async {
     // Deduplication check (avoid flooding the server for repetitive render loops)
     final dedupeKey = '${message.trim()}:${Get.currentRoute}';
@@ -136,28 +138,33 @@ class LogService extends GetxService {
 
       final storageKeys = _getStorageKeys();
 
-      final logContext = <String, dynamic>{
-        ...?context,
-        LogKeys.buildNumber: AppInfo.versionCode,
-        LogKeys.fullVersion: AppInfo.fullVersion,
-      };
+      final logMetadata = (metadata ?? const LogMetadata()).copyWith(
+        appVersion: metadata?.appVersion ?? AppInfo.version,
+        endpoint:
+            metadata?.endpoint ??
+            (Get.currentRoute.isNotEmpty ? Get.currentRoute : null),
+      );
 
       final log = LogModel(
         message: message,
         severity: severity,
         platform: GetPlatform.isIOS
             ? LogConstants.ios
-            : (GetPlatform.isAndroid ? LogConstants.android : LogConstants.mobile),
+            : (GetPlatform.isAndroid
+                  ? LogConstants.android
+                  : LogConstants.mobile),
         environment: AppConfig.environment,
         appVersion: AppInfo.version,
         os: Platform.operatingSystem,
         osVersion: Platform.operatingSystemVersion,
-        device: GetPlatform.isIOS ? LogConstants.appleDevice : LogConstants.androidDevice,
+        device: GetPlatform.isIOS
+            ? LogConstants.appleDevice
+            : LogConstants.androidDevice,
         url: Get.currentRoute.isNotEmpty ? Get.currentRoute : '/',
         method: LogConstants.appEvent,
         stackTrace: stackList,
         localStorageKeys: storageKeys,
-        context: logContext,
+        metadata: logMetadata,
       );
 
       await _api.post(
@@ -181,7 +188,9 @@ class LogService extends GetxService {
     final stackString = stack?.toString().toLowerCase() ?? '';
 
     // Ignore benign framework warnings
-    if (lower.contains('listtile background color or ink splashes may be invisible')) {
+    if (lower.contains(
+      'listtile background color or ink splashes may be invisible',
+    )) {
       return true;
     }
 

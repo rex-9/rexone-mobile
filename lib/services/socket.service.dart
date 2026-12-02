@@ -9,10 +9,14 @@ import 'package:rexone_mobile/constants/constants.dart';
 
 class SocketMessage {
   final String? id;
+  final String? notificationId;
   final String type;
   final String? title;
   final String? message;
   final String? link;
+  final String? operationId;
+  final String? operationType;
+  final String? operationStatus;
   final List<String>? clients;
   final Map<String, dynamic>? data;
   final String? createdAt;
@@ -20,10 +24,14 @@ class SocketMessage {
 
   SocketMessage({
     this.id,
+    this.notificationId,
     required this.type,
     this.title,
     this.message,
     this.link,
+    this.operationId,
+    this.operationType,
+    this.operationStatus,
     this.clients,
     this.data,
     this.createdAt,
@@ -33,10 +41,14 @@ class SocketMessage {
   factory SocketMessage.fromJson(Map<String, dynamic> json, {String? channel}) {
     return SocketMessage(
       id: json[ApiKeys.id]?.toString(),
+      notificationId: json[NotificationKeys.notificationId]?.toString(),
       type: json[SocketKeys.type]?.toString() ?? '',
       title: json[NotificationKeys.title]?.toString(),
       message: json[SocketKeys.message]?.toString(),
       link: json[NotificationKeys.link]?.toString(),
+      operationId: json[NotificationKeys.operationId]?.toString(),
+      operationType: json[NotificationKeys.operationType]?.toString(),
+      operationStatus: json[NotificationKeys.operationStatus]?.toString(),
       clients: json[NotificationKeys.clients] is List
           ? List<String>.from(json[NotificationKeys.clients] as List)
           : null,

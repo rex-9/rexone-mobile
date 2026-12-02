@@ -79,7 +79,7 @@ class AppListTile extends StatelessWidget {
       );
     }
     return Material(
-      color: backgroundColor ?? Colors.transparent,
+      color: backgroundColor ?? Design.colors.transparent,
       borderRadius: BorderRadius.circular(Design.spacing.radiusMedium),
       clipBehavior: Clip.antiAlias,
       child: ListTile(

@@ -14,10 +14,15 @@ class LogKeys {
   static const method = 'method';
   static const stackTrace = 'stack_trace';
   static const localStorageKeys = 'local_storage_keys';
-  static const context = 'context';
+  static const metadata = 'metadata';
   static const log = 'log';
-  static const buildNumber = 'build_number';
-  static const fullVersion = 'full_version';
-  static const currentRoute = 'current_route';
-  static const timestamp = 'timestamp';
+
+  // Canonical Client::Log::Metadata keys (Law U15)
+  static const component = 'component';
+  static const action = 'action';
+  static const endpoint = 'endpoint';
+  static const attempt = 'attempt';
+  static const userId = 'user_id';
+  static const statusCode = 'status_code';
+  static const errorType = 'error_type';
 }

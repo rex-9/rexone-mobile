@@ -62,10 +62,13 @@ extension LocalAssetExtension on LocalAssetsTableData {
           )
         : null;
 
-    Map<String, dynamic>? meta;
+    AssetMetadata? meta;
     if (metadataJson != null && metadataJson!.isNotEmpty) {
       try {
-        meta = jsonDecode(metadataJson!) as Map<String, dynamic>?;
+        final decoded = jsonDecode(metadataJson!);
+        if (decoded is Map) {
+          meta = AssetMetadata.fromJson(Map<String, dynamic>.from(decoded));
+        }
       } catch (_) {}
     }
 
@@ -123,7 +126,9 @@ extension AssetModelToLocalExtension on AssetModel {
       assetableId: Value(assetableId),
       parentAssetId: Value(parentAssetId),
       createdById: Value(createdById),
-      metadataJson: Value(metadata != null ? jsonEncode(metadata) : null),
+      metadataJson: Value(
+        metadata != null ? jsonEncode(metadata!.toJson()) : null,
+      ),
       childrenJson: Value(children != null ? jsonEncode(children) : null),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),

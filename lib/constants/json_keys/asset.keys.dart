@@ -34,6 +34,17 @@ class AssetKeys {
   static const content = 'content';
   static const coreUrl = 'core_url';
 
+  // ===== Canonical Asset::Metadata keys (Law U15) =====
+  static const width = 'width';
+  static const height = 'height';
+  static const bitrate = 'bitrate';
+  static const channels = 'channels';
+  static const sampleRate = 'sample_rate';
+  static const fps = 'fps';
+  static const codec = 'codec';
+  static const language = 'language';
+  static const originalFilename = 'original_filename';
+
   // ===== Playback response keys =====
   static const assetId = 'asset_id';
   static const delivery = 'delivery';

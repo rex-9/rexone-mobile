@@ -65,8 +65,21 @@ void main() {
 
       expect(result, isTrue);
       expect(fakeService.lastSubmittedData, isNotNull);
-      expect(fakeService.lastSubmittedData![FeedbackKeys.content], equals('Great app! Love the UI.'));
+      expect(
+        fakeService.lastSubmittedData![FeedbackKeys.content],
+        equals('Great app! Love the UI.'),
+      );
       expect(fakeService.lastSubmittedData![FeedbackKeys.rating], equals(9));
+      expect(fakeService.lastSubmittedData![FeedbackKeys.page], isNotEmpty);
+      final submittedMeta =
+          fakeService.lastSubmittedData![FeedbackKeys.metadata]
+              as Map<String, dynamic>;
+      expect(submittedMeta.containsKey(FeedbackKeys.locale), isTrue);
+      expect(submittedMeta.containsKey('route'), isFalse);
+      expect(submittedMeta.containsKey('current_route'), isFalse);
+      expect(submittedMeta.containsKey('timestamp'), isFalse);
+      expect(submittedMeta.containsKey('build_number'), isFalse);
+      expect(submittedMeta.containsKey('full_version'), isFalse);
       expect(controller.textController.text, isEmpty);
       expect(controller.rating.value, equals(8));
     });

@@ -57,10 +57,14 @@ class AppSnackbar {
     required Color foreground,
     required IconData icon,
   }) {
+    final resolvedBackground = Color.alphaBlend(
+      background,
+      Get.theme.colorScheme.surface,
+    );
     _showOsSnackbar(
       title: title,
       message: message,
-      background: background,
+      background: resolvedBackground,
       foreground: foreground,
       icon: icon,
     );

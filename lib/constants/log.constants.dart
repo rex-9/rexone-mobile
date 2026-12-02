@@ -8,7 +8,17 @@ class LogConstants {
   static const summary = 'summary';
   static const source = 'source';
   static const platformDispatcherError = 'PlatformDispatcher.onError';
+  static const getStorage = 'GetStorage';
+  static const homePage = 'HomePage';
+  static const devButton = 'dev_button';
   static const storageIssue = 'storage_issue';
+  static const flutterError = 'flutter_error';
+  static const platformError = 'platform_error';
+  static const severityDebug = 'debug';
+  static const severityInfo = 'info';
+  static const severityWarning = 'warning';
+  static const severityError = 'error';
+  static const severityCritical = 'critical';
   static const ios = 'ios';
   static const android = 'android';
   static const mobile = 'mobile';

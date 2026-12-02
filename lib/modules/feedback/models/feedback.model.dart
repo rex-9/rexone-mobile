@@ -2,6 +2,36 @@
 import 'package:rexone_mobile/constants/constants.dart';
 import 'package:rexone_mobile/helpers/helpers.dart';
 
+class FeedbackMetadata {
+  final String? appVersion;
+  final String? locale;
+  final String? userAgent;
+  final String? viewport;
+
+  const FeedbackMetadata({
+    this.appVersion,
+    this.locale,
+    this.userAgent,
+    this.viewport,
+  });
+
+  factory FeedbackMetadata.fromJson(Map<String, dynamic> json) {
+    return FeedbackMetadata(
+      appVersion: json[FeedbackKeys.appVersion]?.toString(),
+      locale: json[FeedbackKeys.locale]?.toString(),
+      userAgent: json[FeedbackKeys.userAgent]?.toString(),
+      viewport: json[FeedbackKeys.viewport]?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    if (appVersion != null) FeedbackKeys.appVersion: appVersion,
+    if (locale != null) FeedbackKeys.locale: locale,
+    if (userAgent != null) FeedbackKeys.userAgent: userAgent,
+    if (viewport != null) FeedbackKeys.viewport: viewport,
+  };
+}
+
 class FeedbackModel {
   final String id;
   final String content;
@@ -15,7 +45,7 @@ class FeedbackModel {
   final String? device;
   final String? browser;
   final String? page;
-  final Map<String, dynamic>? metadata;
+  final FeedbackMetadata? metadata;
   final String? adminNotes;
   final String? userId;
   final String? userName;
@@ -60,7 +90,9 @@ class FeedbackModel {
       browser: json[FeedbackKeys.browser] as String?,
       page: json[FeedbackKeys.page] as String?,
       metadata: json[FeedbackKeys.metadata] is Map
-          ? Map<String, dynamic>.from(json[FeedbackKeys.metadata] as Map)
+          ? FeedbackMetadata.fromJson(
+              Map<String, dynamic>.from(json[FeedbackKeys.metadata] as Map),
+            )
           : null,
       adminNotes: json[FeedbackKeys.adminNotes] as String?,
       userId: json[FeedbackKeys.userId] as String?,
@@ -79,7 +111,7 @@ class FeedbackModel {
       if (appVersion != null) FeedbackKeys.appVersion: appVersion,
       if (os != null) FeedbackKeys.os: os,
       if (device != null) FeedbackKeys.device: device,
-      if (metadata != null) FeedbackKeys.metadata: metadata,
+      if (metadata != null) FeedbackKeys.metadata: metadata!.toJson(),
     };
   }
 }
