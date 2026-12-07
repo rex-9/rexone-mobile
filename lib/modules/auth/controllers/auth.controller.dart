@@ -22,7 +22,7 @@ class AuthController extends GetxController {
       Get.find<PushNotificationService>();
 
   static const int maxAttempts = 3;
-  // Attempts UI default — server is the source of truth, this is a display fallback.
+  // Attempts UI default - server is the source of truth, this is a display fallback.
 
   // Observables
   var isLoggedIn = false.obs;

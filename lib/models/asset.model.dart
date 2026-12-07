@@ -268,7 +268,7 @@ class AssetModel {
       type == AssetKeys.typeThumbnail ||
       format == AssetKeys.formatSubtitle;
 
-  /// Top-level library rows (A/V, images, attachments) — not subtitle/thumbnail children.
+  /// Top-level library rows (A/V, images, attachments) - not subtitle/thumbnail children.
   bool get isLibraryAsset =>
       !isSidecarOnly && (isPlayableMedia || isImageMedia || isAttachment);
 

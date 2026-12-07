@@ -247,7 +247,7 @@ class PaymentController extends GetxController with PagyControllerMixin<ProductM
 
         if (checkoutUrl != null && checkoutUrl.isNotEmpty) {
           removeCoupon();
-          // Navigate to the in-app WebView — Flutter stays in foreground so
+          // Navigate to the in-app WebView - Flutter stays in foreground so
           // the WebSocket connection is preserved throughout checkout.
           AppRoutes.toCheckout(url: checkoutUrl);
         } else {

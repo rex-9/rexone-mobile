@@ -1,6 +1,6 @@
 //
 //  LiveActivitiesAppAttributes.swift
-//  MediaDownloadWidget only — live_activities requires this exact type name.
+//  MediaDownloadWidget only - live_activities requires this exact type name.
 //  Do not add this file to the Runner target (breaks Live Activity presentation).
 //
 

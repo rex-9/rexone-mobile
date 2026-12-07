@@ -169,7 +169,7 @@ class HomePage extends GetView<AuthController> {
                 Divider(color: context.colors.divider),
                 SizedBox(height: Design.spacing.md),
                 Text(
-                  '🐛 Dev — Log Service Tests',
+                  '🐛 Dev - Log Service Tests',
                   style: context.typo.caption.copyWith(
                     color: context.colors.textSecondary,
                   ),
@@ -231,7 +231,7 @@ class HomePage extends GetView<AuthController> {
   }
 
   void _triggerFlutterError() {
-    // Throws inside a widget build context — caught by FlutterError.onError
+    // Throws inside a widget build context - caught by FlutterError.onError
     FlutterError.reportError(
       FlutterErrorDetails(
         exception: Exception('Dev-triggered Flutter error from HomePage'),
@@ -240,14 +240,14 @@ class HomePage extends GetView<AuthController> {
         context: ErrorDescription('Log service trigger button'),
       ),
     );
-    AppSnackbar.success('Flutter error reported — check backend logs');
+    AppSnackbar.success('Flutter error reported - check backend logs');
   }
 
   void _triggerDartError() {
-    // Throws in an unguarded async chain — caught by PlatformDispatcher.onError
+    // Throws in an unguarded async chain - caught by PlatformDispatcher.onError
     Future<void>.delayed(Duration.zero, () {
       throw Exception('Dev-triggered Dart async error from HomePage');
     });
-    AppSnackbar.success('Async error triggered — check backend logs');
+    AppSnackbar.success('Async error triggered - check backend logs');
   }
 }

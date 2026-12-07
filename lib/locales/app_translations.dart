@@ -201,7 +201,7 @@ class AppTranslations extends Translations {
       AppLocales.feedback.rateExperience: 'Rate your experience (1 - 10)',
       AppLocales.feedback.tellUsMore: "What's on your mind?",
       AppLocales.feedback.placeholder:
-          'Tell us anything — bugs, suggestions, questions, or ideas. We triage automatically!',
+          'Tell us anything - bugs, suggestions, questions, or ideas. We triage automatically!',
       AppLocales.feedback.submit: 'Send Feedback',
       AppLocales.feedback.submitting: 'Submitting...',
       AppLocales.feedback.successMessage: 'Thank you for your feedback!',

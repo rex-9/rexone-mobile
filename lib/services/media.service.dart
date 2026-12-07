@@ -8,7 +8,7 @@ import 'package:rexone_mobile/models/models.dart';
 import 'package:rexone_mobile/routes/routes.dart';
 import 'package:rexone_mobile/services/api.service.dart';
 
-/// Shared media client — upload, paginated asset listing, and playback URLs.
+/// Shared media client - upload, paginated asset listing, and playback URLs.
 class MediaService extends GetxService {
   late final ApiService _api;
   final Map<String, MediaPlaybackModel> _playbackCache = {};
@@ -126,7 +126,7 @@ class MediaService extends GetxService {
         playback.url.isNotEmpty) {
       _playbackCache[assetId] = playback;
     } else if (cached != null && cached.isNearExpiry) {
-      // Refetch failed or returned unusable data — drop the stale entry.
+      // Refetch failed or returned unusable data - drop the stale entry.
       _playbackCache.remove(assetId);
     }
 

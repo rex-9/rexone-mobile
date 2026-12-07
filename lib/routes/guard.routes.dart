@@ -15,7 +15,7 @@ class GuardRoutes extends GetMiddleware {
     // ===== AUTH-PROTECTED ROUTES =====
     // Requires a valid session. Unauthenticated users are sent to /auth.
     // NOTE: checkout is intentionally excluded from stackTrackedRoutes below
-    //       — it is ephemeral and must not be restored after login.
+    //       - it is ephemeral and must not be restored after login.
     const authRequiredRoutes = [
       AppRoutes.home,
       AppRoutes.settings,
@@ -63,7 +63,7 @@ class GuardRoutes extends GetMiddleware {
       return const RouteSettings(name: AppRoutes.auth);
     }
 
-    // If already logged in and landing on auth flow — restore last tracked route
+    // If already logged in and landing on auth flow - restore last tracked route
     if (route != null && authFlowRoutes.contains(route) && isLoggedIn) {
       final stack = storage.getRouteStack();
       if (stack.isNotEmpty && stack.last != AppRoutes.home) {

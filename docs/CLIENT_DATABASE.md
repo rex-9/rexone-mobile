@@ -20,10 +20,10 @@ Mirrors backend `assets` table ([`docs/SCHEMA.md` § 7.1](file:///Users/rex/Desk
 | Column | SQLite Type | Nullable | Default | Description / Notes |
 | :--- | :--- | :---: | :--- | :--- |
 | `id` | `TEXT` (UUID) | ❌ | Primary Key | Canonical UUID from backend `assets.id` |
-| `name` | `TEXT` | ❌ | — | Original file name or identifier |
+| `name` | `TEXT` | ❌ | - | Original file name or identifier |
 | `title` | `TEXT` | ✔️ | `NULL` | Human-friendly title |
 | `description` | `TEXT` | ✔️ | `NULL` | Optional asset description |
-| `url` | `TEXT` | ❌ | — | Cloud or CDN URL |
+| `url` | `TEXT` | ❌ | - | Cloud or CDN URL |
 | `type` | `TEXT` | ❌ | `'general'` | Semantic role: `general`, `avatar`, `tts`, `attachment` |
 | `format` | `TEXT` | ✔️ | `NULL` | Media kind: `video`, `audio`, `image`, `doc` |
 | `extension` | `TEXT` | ✔️ | `NULL` | File extension without dot (e.g. `mp4`, `mp3`, `webp`) |
@@ -53,11 +53,11 @@ Stores child resources attached to a parent asset (thumbnails, subtitles, transc
 | Column | SQLite Type | Nullable | Default | Description / Notes |
 | :--- | :--- | :---: | :--- | :--- |
 | `id` | `TEXT` (UUID) | ❌ | Primary Key | Child asset UUID |
-| `parent_asset_id` | `TEXT` (UUID) | ❌ | — | Foreign reference to `local_assets.id` |
-| `name` | `TEXT` | ❌ | — | Child original filename |
+| `parent_asset_id` | `TEXT` (UUID) | ❌ | - | Foreign reference to `local_assets.id` |
+| `name` | `TEXT` | ❌ | - | Child original filename |
 | `title` | `TEXT` | ✔️ | `NULL` | Subtitle track language or thumbnail label |
 | `description` | `TEXT` | ✔️ | `NULL` | Optional description |
-| `url` | `TEXT` | ❌ | — | Remote URL |
+| `url` | `TEXT` | ❌ | - | Remote URL |
 | `type` | `TEXT` | ✔️ | `NULL` | Semantic type: `thumbnail`, `subtitle`, `attachment` |
 | `format` | `TEXT` | ✔️ | `NULL` | Format: `image`, `subtitle` |
 | `extension` | `TEXT` | ✔️ | `NULL` | Extension: `webp`, `jpg`, `srt`, `vtt` |
@@ -86,8 +86,8 @@ Guarantees reliable background synchronization of client events (play counts, an
 | Column | SQLite Type | Nullable | Default | Description / Notes |
 | :--- | :--- | :---: | :--- | :--- |
 | `id` | `INTEGER` | ❌ | Autoincrement | Primary Key |
-| `action` | `TEXT` | ❌ | — | Sync action name (e.g. `log_view`, `update_progress`) |
-| `payload_json` | `TEXT` | ❌ | — | Serialized request body |
+| `action` | `TEXT` | ❌ | - | Sync action name (e.g. `log_view`, `update_progress`) |
+| `payload_json` | `TEXT` | ❌ | - | Serialized request body |
 | `retry_count` | `INTEGER` | ❌ | `0` | Number of failed attempts |
 | `created_at` | `DATETIME` | ❌ | Current Time | Queued timestamp |
 

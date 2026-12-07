@@ -33,7 +33,7 @@ class AiController extends GetxController {
   RxBool get isRecording => _speech.isListening;
   RxDouble get voiceLevel => _speech.voiceLevel;
 
-  // UI controllers — owned here so no StatefulWidget is needed in AiPage.
+  // UI controllers - owned here so no StatefulWidget is needed in AiPage.
   final textController = TextEditingController();
   final scrollController = ScrollController();
 

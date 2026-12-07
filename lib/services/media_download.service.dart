@@ -137,7 +137,7 @@ class MediaDownloadService extends GetxService {
     }
 
     if (!attempted && entry.state == EMediaDownloadState.queued) {
-      // Queued with no running task yet — mark paused locally.
+      // Queued with no running task yet - mark paused locally.
     }
 
     _activeAssetIds.remove(assetId);

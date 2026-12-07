@@ -23,7 +23,7 @@ class CheckoutController extends GetxController {
           onWebResourceError: (_) => isLoading.value = false,
 
           // Stripe redirects to success_url / cancel_url after payment.
-          // Those point to localhost:4000 — not reachable from WebView and
+          // Those point to localhost:4000 - not reachable from WebView and
           // blocked by Android cleartext rules. Pop back instead: the socket
           // event handles the actual outcome via PaymentController.
           onNavigationRequest: (NavigationRequest request) {

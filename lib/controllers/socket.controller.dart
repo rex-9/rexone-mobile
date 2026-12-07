@@ -106,7 +106,7 @@ class SocketController extends GetxController {
   }
 
   // ============================================================
-  // SNACKBAR — single source of truth for all socket toasts
+  // SNACKBAR - single source of truth for all socket toasts
   // ============================================================
 
   void _showSnackbar(EWsEventType eventType, String message) {
@@ -149,7 +149,7 @@ class SocketController extends GetxController {
   }
 
   // ============================================================
-  // DISPATCH — per-controller data refresh / navigation
+  // DISPATCH - per-controller data refresh / navigation
   // ============================================================
 
   Future<void> _dispatch(SocketMessage event, EWsEventType eventType) async {

@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:rexone_mobile/constants/constants.dart';
 import 'package:rexone_mobile/design/design.dart';
 
-/// Live voice level visualization — animated vertical bars driven by
+/// Live voice level visualization - animated vertical bars driven by
 /// normalized amplitude in the range 0.0–1.0.
 class VoiceLevelBars extends StatelessWidget {
   const VoiceLevelBars({

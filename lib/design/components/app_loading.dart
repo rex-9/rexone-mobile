@@ -17,9 +17,9 @@ enum LoadingSize {
 }
 
 /// Loading animation variants.
-/// - [circular] — OS-adaptive spinner (default for global overlay & general use)
-/// - [dots]     — Animated 3-dot bounce (used in AI thinking bubble)
-/// - [pulse]    — Radial pulse glow (used on Splash screen)
+/// - [circular] - OS-adaptive spinner (default for global overlay & general use)
+/// - [dots]     - Animated 3-dot bounce (used in AI thinking bubble)
+/// - [pulse]    - Radial pulse glow (used on Splash screen)
 enum LoadingType { circular, dots, pulse }
 
 // ===== WIDGET =====

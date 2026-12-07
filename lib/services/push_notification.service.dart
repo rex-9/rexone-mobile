@@ -38,7 +38,7 @@ class PushNotificationService extends GetxService {
     _setupListeners();
   }
 
-  /// Local notifications + Live Activities — call once from app startup.
+  /// Local notifications + Live Activities - call once from app startup.
   Future<void> initializePlatform() async {
     await _initializeLocalNotifications();
     await _initializeLiveActivities();

@@ -94,7 +94,7 @@ class SocketService extends GetxService with WidgetsBindingObserver {
   }
 
   // ============================================================
-  // APP LIFECYCLE — pause/resume reconnects around background events
+  // APP LIFECYCLE - pause/resume reconnects around background events
   // (e.g. Stripe checkout, Google auth, in-app browser)
   // ============================================================
 
@@ -104,18 +104,18 @@ class SocketService extends GetxService with WidgetsBindingObserver {
       case AppLifecycleState.paused:
       case AppLifecycleState.inactive:
       case AppLifecycleState.hidden:
-        // App went to background — set flag so any _handleDone that fires
+        // App went to background - set flag so any _handleDone that fires
         // after this point (OS kills TCP asynchronously) won't schedule a
         // reconnect that times out while the browser is in the foreground.
         _isInBackground = true;
         _reconnectTimer?.cancel();
         _reconnectTimer = null;
-        debugPrint('🔌 [SocketService] App backgrounded — reconnects paused');
+        debugPrint('🔌 [SocketService] App backgrounded - reconnects paused');
 
       case AppLifecycleState.resumed:
         _isInBackground = false;
         if (_token != null && !isConnected.value && !_isConnecting) {
-          debugPrint('🔌 [SocketService] App resumed — reconnecting...');
+          debugPrint('🔌 [SocketService] App resumed - reconnecting...');
           _reconnectAttempts = 0;
           connect(_token);
         }
@@ -327,7 +327,7 @@ class SocketService extends GetxService with WidgetsBindingObserver {
         return;
       }
 
-      // Ping keepalive — silent
+      // Ping keepalive - silent
       if (frameType == 'ping') {
         return;
       }
@@ -370,7 +370,7 @@ class SocketService extends GetxService with WidgetsBindingObserver {
         return;
       }
 
-      // Unknown frame — log it so we can debug
+      // Unknown frame - log it so we can debug
       debugPrint(
         '⚠️ [SocketService] Unhandled frame type=$frameType | raw=$raw',
       );
@@ -396,9 +396,9 @@ class SocketService extends GetxService with WidgetsBindingObserver {
   void _scheduleReconnect() {
     if (_isInBackground) {
       // WebSocket closed while app is backgrounded (e.g. Stripe checkout open).
-      // Don't try to reconnect — didChangeAppLifecycleState(resumed) will do it.
+      // Don't try to reconnect - didChangeAppLifecycleState(resumed) will do it.
       debugPrint(
-        '🔄 [SocketService] Skipping reconnect — app is in background',
+        '🔄 [SocketService] Skipping reconnect - app is in background',
       );
       return;
     }

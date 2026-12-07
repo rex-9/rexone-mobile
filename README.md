@@ -6,7 +6,7 @@
 
 ### Start from One. Not from Zero. A disciplined Flutter client, built to turn a powerful foundation into a seamless mobile product experience.
 
-A production-grade mobile foundation for authenticated native applications. Identity, payments, access control, media, AI, real-time delivery, push notifications, product analytics, in-app updates, localization, client telemetry, and reusable design primitives meet here—not as disconnected demos, but as one cohesive, modular mobile application.
+A production-grade mobile foundation for authenticated native applications. Identity, payments, access control, media, AI, real-time delivery, push notifications, product analytics, in-app updates, localization, client telemetry, and reusable design primitives meet here - not as disconnected demos, but as one cohesive, modular mobile application.
 
 Built under the same creed as RexOne Core and RexOne Web: **Start from One. Not from Zero. Clear in thought, exact in structure, simple in use, and strong enough to endure what comes after launch.**
 
@@ -42,7 +42,7 @@ Built under the same creed as RexOne Core and RexOne Web: **Start from One. Not 
 
 ## Why RexOne Mobile?
 
-A capable backend and a polished web app are only parts of the whole product. Mobile is not a website wrapped in a webview—it is an independent, first-class native client that must navigate operating system lifecycles, volatile network disconnects, hardware audio focus, push notification routing, app store version migrations, real-time socket events, platform sessions, secure passcode authentication, and structured error telemetry.
+A capable backend and a polished web app are only parts of the whole product. Mobile is not a website wrapped in a webview - it is an independent, first-class native client that must navigate operating system lifecycles, volatile network disconnects, hardware audio focus, push notification routing, app store version migrations, real-time socket events, platform sessions, secure passcode authentication, and structured error telemetry.
 
 RexOne Mobile exists so that work does not have to be reinvented or rebuilt from scratch for every mobile product built on RexOne Core.
 
@@ -52,7 +52,7 @@ Instead of burning money and compute wasting AI tokens on weak, fragmented mobil
 
 ### Discipline-Driven Development (DDD): The Unvarnished Mobile Truth
 
-RexOne Mobile pioneers **Discipline-Driven Development (DDD)** for native mobile engineering. In an era where AI agents can vomit thousands of lines of Flutter code in seconds, the bottleneck is never rendering a UI—it is **preserving native performance, managing hardware lifecycles, and preventing widget-tree chaos**.
+RexOne Mobile pioneers **Discipline-Driven Development (DDD)** for native mobile engineering. In an era where AI agents can vomit thousands of lines of Flutter code in seconds, the bottleneck is never rendering a UI - it is **preserving native performance, managing hardware lifecycles, and preventing widget-tree chaos**.
 
 > _You bring the idea. AI writes the code. RexOne keeps both of you from destroying the foundation._
 
@@ -87,7 +87,7 @@ RexOne Mobile stops mobile chaos decisively:
 
 Feature modules, shared services, models, bindings, design primitives, and telemetry pipelines have exact and deliberate responsibilities:
 
-- **Modules** own a product feature end to end — pages, controllers, and (when needed) that feature's HTTP client — behind a single barrel export.
+- **Modules** own a product feature end to end - pages, controllers, and (when needed) that feature's HTTP client - behind a single barrel export.
 - **Shared services** are thin, single-responsibility clients for transport that is not feature-owned: HTTP, Action Cable, Firebase, OneSignal, storage, and client logs.
 - **Design primitives** enforce consistent spacing, typography, and theme tokens across light and dark modes.
 - **Observability listeners** automatically capture uncaught Flutter and platform errors and ship structured diagnostic payloads to RexOne Core's client log store.
@@ -129,7 +129,7 @@ The difficult part of mobile engineering is rarely rendering another screen. It 
 
 So the ambition was never to build the most complex state tree possible.
 
-It was to build a **clear mobile foundation**—strong enough to carry ambitious products, flexible enough to surrender its shape to them, and disciplined enough that any developer can trace data from interaction to API and back without archaeology.
+It was to build a **clear mobile foundation** - strong enough to carry ambitious products, flexible enough to surrender its shape to them, and disciplined enough that any developer can trace data from interaction to API and back without archaeology.
 
 ---
 
@@ -430,8 +430,8 @@ For complete step-by-step key setup instructions (Google Play Service Account JS
 
 ## Other Repos in RexOne Ecosystem
 
-- [RexOne Core](https://github.com/rex-9/rexone-core) — Rails API, IAM, payments, jobs, notifications, storage, AI, administration, and observability
-- [RexOne Web](https://github.com/rex-9/rexone-web) — React 19 Web, Tailwind CSS v4, DaisyUI 5, admin consoles, and Vidstack player
+- [RexOne Core](https://github.com/rex-9/rexone-core) - Rails API, IAM, payments, jobs, notifications, storage, AI, administration, and observability
+- [RexOne Web](https://github.com/rex-9/rexone-web) - React 19 Web, Tailwind CSS v4, DaisyUI 5, admin consoles, and Vidstack player
 
 ---
 
@@ -483,7 +483,7 @@ RexOne Mobile is architected, forged, and maintained by Rex ([@rex-9](https://gi
 
 > _"Sharing is like lighting candles from one candle to another: sharing one's light does not make its own flame dimmer or weaker, but the world illuminates more and more with each light shared... making the world more and more beautiful... one light at a time..."_
 >
-> — **Htet Naing (Rex9)**, _Creator of RexOne_
+> - **Htet Naing (Rex9)**, _Creator of RexOne_
 
 ---
 

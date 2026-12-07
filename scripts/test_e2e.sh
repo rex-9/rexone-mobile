@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # ==============================================================================
-# RexOne Mobile — E2E Test Runner with Clean Summary Reporter
+# RexOne Mobile - E2E Test Runner with Clean Summary Reporter
 #
 # Usage:
 #   ./scripts/test.sh [flow|file] [-d device] [options]
@@ -33,7 +33,7 @@ EXTRA_ARGS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --help)
-      echo "RexOne Mobile — E2E Test Runner"
+      echo "RexOne Mobile - E2E Test Runner"
       echo ""
       echo "Usage: ./scripts/test.sh [flow|file] [-d device] [--flutter|--patrol]"
       echo ""
