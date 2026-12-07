@@ -4,6 +4,7 @@ import 'package:get/get_connect/http/src/request/request.dart';
 import 'package:rexone_mobile/config/config.dart';
 import 'package:rexone_mobile/constants/constants.dart';
 import 'package:rexone_mobile/design/design.dart';
+import 'package:rexone_mobile/helpers/date_time.helper.dart';
 import 'package:rexone_mobile/models/api_response.model.dart';
 import 'package:rexone_mobile/models/pagination.model.dart';
 import 'package:rexone_mobile/routes/routes.dart';
@@ -48,6 +49,7 @@ class ApiService extends GetConnect {
       }
       request.headers[AuthHeaders.locale] = apiLocale;
       request.headers[AuthHeaders.acceptLanguage] = apiLocale;
+      request.headers[AuthHeaders.timezoneOffset] = AppDateTime.isoOffset;
       String token = '';
       if (Get.isRegistered<AuthController>()) {
         token = Get.find<AuthController>().authToken.value;

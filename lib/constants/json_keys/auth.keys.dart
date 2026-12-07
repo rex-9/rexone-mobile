@@ -51,6 +51,7 @@ class AuthHeaders {
   static const platform = 'X-Platform';
   static const locale = 'X-Locale';
   static const acceptLanguage = 'Accept-Language';
+  static const timezoneOffset = 'X-Timezone-Offset';
   static const authorization = 'Authorization';
   static const contentType = 'Content-Type';
   static const accept = 'Accept';
