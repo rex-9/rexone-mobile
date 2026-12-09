@@ -76,58 +76,50 @@ jobs:
             if [ -n "$RAW_ENV_UAT" ]; then
               printf '%s\n' "$RAW_ENV_UAT" > .env.uat
             else
-              echo "⚠️ WARNING: ENV_UAT secret is not set in GitHub Repository Secrets! Using fallback."
-              echo "APP_ENV=.env.uat" > .env.uat
-              echo "API_BASE_URL=https://uat.api.rexone.me" >> .env.uat
+              echo "❌ ERROR: ENV_UAT secret is not set in GitHub Repository Secrets."
+              exit 1
             fi
           else
             echo "Writing .env.prod from GitHub Secrets..."
             if [ -n "$RAW_ENV_PROD" ]; then
               printf '%s\n' "$RAW_ENV_PROD" > .env.prod
             else
-              echo "⚠️ WARNING: ENV_PROD secret is not set in GitHub Repository Secrets! Using fallback."
-              echo "APP_ENV=.env.prod" > .env.prod
-              echo "API_BASE_URL=https://api.rexone.me" >> .env.prod
+              echo "❌ ERROR: ENV_PROD secret is not set in GitHub Repository Secrets."
+              exit 1
             fi
           fi
 
       - name: Inject Google Services Configuration (Android)
         env:
-          ANDROID_GOOGLE_SERVICES_JSON: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON || secrets.GOOGLE_SERVICES_JSON }}
+          ANDROID_GOOGLE_SERVICES_JSON: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON }}
         run: |
-          mkdir -p android/app
-          if [ -n "$ANDROID_GOOGLE_SERVICES_JSON" ]; then
-            printf '%s\n' "$ANDROID_GOOGLE_SERVICES_JSON" > android/app/google-services.json
-          elif [ -f "android/app/google-services.json.example" ]; then
-            echo "⚠️ WARNING: ANDROID_GOOGLE_SERVICES_JSON secret not configured. Using example file for compilation."
-            cp android/app/google-services.json.example android/app/google-services.json
+          if [ -z "$ANDROID_GOOGLE_SERVICES_JSON" ]; then
+            echo "❌ ERROR: ANDROID_GOOGLE_SERVICES_JSON secret is not set in GitHub Repository Secrets."
+            exit 1
           fi
+          mkdir -p android/app
+          printf '%s\n' "$ANDROID_GOOGLE_SERVICES_JSON" > android/app/google-services.json
 
       - name: Install Dependencies
         run: flutter pub get
 
       - name: Setup Android Keystore (Release Signing)
         env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "Decoding release keystore from GitHub Secrets..."
-            mkdir -p android/keystores
-            KEYSTORE_FILE="android/keystores/rexone-upload-keystore.jks"
-            echo "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_FILE"
-            echo "KEYSTORE_PASSWORD=${{ secrets.KEYSTORE_PASSWORD }}" >> $GITHUB_ENV
-            if [ -n "${{ secrets.KEY_ALIAS }}" ]; then
-              echo "KEY_ALIAS=${{ secrets.KEY_ALIAS }}" >> $GITHUB_ENV
-            else
-              echo "KEY_ALIAS=upload" >> $GITHUB_ENV
-            fi
-            if [ -n "${{ secrets.KEY_PASSWORD }}" ]; then
-              echo "KEY_PASSWORD=${{ secrets.KEY_PASSWORD }}" >> $GITHUB_ENV
-            fi
-          else
-            echo "❌ ERROR: ANDROID_KEYSTORE_BASE64 secret is not configured in GitHub Secrets. Release builds require release signing."
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; then
+            echo "❌ ERROR: ANDROID_KEYSTORE_BASE64, KEYSTORE_PASSWORD, and KEY_ALIAS must all be set in GitHub Repository Secrets."
             exit 1
           fi
+
+          echo "Decoding release keystore from GitHub Secrets..."
+          mkdir -p android/keystores
+          KEYSTORE_FILE="android/keystores/rexone-upload-keystore.jks"
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_FILE"
+          echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> $GITHUB_ENV
+          echo "KEY_ALIAS=$KEY_ALIAS" >> $GITHUB_ENV
 
       - name: Read App Version from pubspec.yaml
         id: app_version

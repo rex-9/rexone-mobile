@@ -432,19 +432,37 @@ except:
   fi
 
   PLAY_KEY_FILE="$ROOT_DIR/android/keystores/${APP_SLUG}-play-store-key.json"
+  UNRENAMED_PLAY_KEY=""
+  if [ ! -f "$PLAY_KEY_FILE" ] && [ -d "$ROOT_DIR/android/keystores" ]; then
+    UNRENAMED_PLAY_KEY=$(find "$ROOT_DIR/android/keystores" -maxdepth 1 -type f -name "*.json" \
+      ! -name "*firebase-adminsdk*" \
+      ! -name "${APP_SLUG}-play-store-key.json" 2>/dev/null | head -n 1 || true)
+  fi
+
   if [ -f "$PLAY_KEY_FILE" ]; then
     add_pass "Google Play Service Account" "Publishing key found (${APP_SLUG}-play-store-key.json)"
   elif [ -n "${PLAY_STORE_JSON_KEY:-}" ]; then
     add_pass "Google Play Service Account" "Publishing key detected from environment (\$PLAY_STORE_JSON_KEY)"
+  elif [ "$BUILD_ONLY" = true ] && [ -z "$UNRENAMED_PLAY_KEY" ]; then
+    add_pass "Google Play Service Account" "Skipped Play Store upload verification (--build-only mode)"
   else
+    KEY_RENAME_HINT=""
+    if [ -n "$UNRENAMED_PLAY_KEY" ]; then
+      KEY_RENAME_HINT="\nFound unrenamed key $(basename "$UNRENAMED_PLAY_KEY"). Rename it to the canonical name:\n   mv android/keystores/$(basename "$UNRENAMED_PLAY_KEY") android/keystores/${APP_SLUG}-play-store-key.json\n"
+    fi
+
     if [ "$CI_MODE" = true ]; then
-      add_fail "Google Play Service Account" "Missing Play Store JSON key for CI deployment" \
-        "CI deployment requires a Google Cloud Service Account key to upload AABs to Google Play." \
-        "Follow docs/DEPLOYMENT.md Step 3.2 to create a service account and save to:\n   android/keystores/${APP_SLUG}-play-store-key.json\n   or GitHub Secret: PLAY_STORE_JSON_KEY"
+      add_warn "Google Play Service Account" "PLAY_STORE_JSON_KEY not set (Play Store auto-upload skipped)" \
+        "Google Play auto-upload step will be skipped; signed AAB/APK artifacts will still be built and uploaded to GitHub.${KEY_RENAME_HINT}" \
+        "To enable automated Play Store uploads, follow docs/DEPLOYMENT.md Step 3.2 and add GitHub Secret: PLAY_STORE_JSON_KEY"
+    elif [ -n "$UNRENAMED_PLAY_KEY" ]; then
+      add_fail "Google Play Service Account" "Play Store key found as $(basename "$UNRENAMED_PLAY_KEY") - must be named ${APP_SLUG}-play-store-key.json" \
+        "All scripts expect the canonical <app_slug>-play-store-key.json filename so it matches your app slug." \
+        "Rename it:\n   mv android/keystores/$(basename "$UNRENAMED_PLAY_KEY") android/keystores/${APP_SLUG}-play-store-key.json"
     else
-      add_warn "Google Play Service Account" "Play Store JSON key not found (manual upload required)" \
-        "No service account key found at android/keystores/${APP_SLUG}-play-store-key.json." \
-        "Automated CI uploads will require this key. For local builds, you can still manually upload the generated AAB to Google Play Console."
+      add_fail "Google Play Service Account" "Play Store JSON key not found (android/keystores/${APP_SLUG}-play-store-key.json)" \
+        "Direct Play Store uploads via ./scripts/release_android.sh require a Service Account JSON key named ${APP_SLUG}-play-store-key.json." \
+        "Save your Google Cloud Service Account JSON to:\n   android/keystores/${APP_SLUG}-play-store-key.json\nOr pass '--build-only' / '--apk' to skip Play Store upload."
     fi
   fi
 

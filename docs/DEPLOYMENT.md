@@ -148,10 +148,14 @@ To allow GitHub Actions to publish builds directly to Google Play without human 
    - Name: `play-store-publisher`
    - Role: **Service Account User**
 4. Click into the newly created service account ➔ **Keys** tab ➔ **Add Key** ➔ **Create new key** ➔ **JSON**.
-5. Save the downloaded JSON file to:
+5. Rename the downloaded Google Cloud JSON (usually named `<project-id>-<hash>.json`) to your app slug (`rexone`, or your rebranded slug) and save it to:
    ```text
-   android/keystores/rexone-play-store-key.json
+   android/keystores/<app_slug>-play-store-key.json
    ```
+   For example, for RexOne: `android/keystores/rexone-play-store-key.json`. Both `./scripts/release_android.sh` and `./scripts/preflight_check.sh` expect this exact `<app_slug>-play-store-key.json` filename.
+
+> [!TIP]
+> After your first manual upload below, you can publish new builds either **locally** (`./scripts/release_android.sh prod` or `uat`, which auto-increments `versionCode` and uploads via `scripts/upload_play_store.rb`) or via **GitHub Actions** (pushing to `main` / `uat`).
 
 #### 2. Link Service Account in Google Play Console
 1. Open [Google Play Console](https://play.google.com/console).

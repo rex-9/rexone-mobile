@@ -24,6 +24,9 @@ fi
 
 TARGET_ENV="prod"
 BUILD_MODE="bundle" # options: bundle, apk, all
+BUILD_ONLY=false
+PLAY_TRACK="internal"
+PLAY_STATUS="completed"
 BUILD_NUMBER_OVERRIDE="${BUILD_NUMBER:-}"
 SKIP_PREFLIGHT=false
 
@@ -49,6 +52,18 @@ while [[ $# -gt 0 ]]; do
       BUILD_MODE="all"
       shift
       ;;
+    --build-only)
+      BUILD_ONLY=true
+      shift
+      ;;
+    --track)
+      PLAY_TRACK="$2"
+      shift 2
+      ;;
+    --status)
+      PLAY_STATUS="$2"
+      shift 2
+      ;;
     --skip-preflight)
       SKIP_PREFLIGHT=true
       shift
@@ -58,9 +73,9 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     -h|--help)
-      echo "🤖 Android Release Builder"
+      echo "🤖 Android Release & Play Store Publisher"
       echo "------------------------------------------------------------"
-      echo "Usage: ./scripts/release_android.sh [prod|uat] [--bundle|--apk|--all] [--build-number <num>] [--skip-preflight]"
+      echo "Usage: ./scripts/release_android.sh [prod|uat] [--bundle|--apk|--all] [--build-only] [--track <track>] [--status <status>] [--build-number <num>] [--skip-preflight]"
       echo ""
       echo "Options:"
       echo "  prod                  Build using .env.prod (default)"
@@ -68,8 +83,11 @@ while [[ $# -gt 0 ]]; do
       echo "  --bundle              Build Android App Bundle (.aab for Google Play, default)"
       echo "  --apk                 Build Release APK (for direct download)"
       echo "  --all                 Build both .aab and .apk"
+      echo "  --build-only          Compile artifact(s) without uploading to Google Play"
+      echo "  --track <track>       Google Play track: internal (default), alpha, beta, production"
+      echo "  --status <status>     Release status: completed (default), draft"
       echo "  --skip-preflight      Bypass fast-fail preflight readiness checks"
-      echo "  --build-number <num>  Override build number (e.g. 15)"
+      echo "  --build-number <num>  Override versionCode (auto-increments from Play Store when omitted)"
       exit 0
       ;;
     *)
@@ -89,12 +107,47 @@ if [ "$TARGET_ENV" = "uat" ]; then
   APP_DISPLAY_NAME="${DEFAULT_APP_BASE} UAT"
 fi
 
-BUILD_BANNER=$(echo "$APP_DISPLAY_NAME Android Release Builder" | tr '[:lower:]' '[:upper:]')
+SHOULD_UPLOAD=false
+if [ "$BUILD_ONLY" = false ] && { [ "$BUILD_MODE" = "bundle" ] || [ "$BUILD_MODE" = "all" ]; }; then
+  SHOULD_UPLOAD=true
+fi
+
+PLAY_KEY_PATH="${PLAY_STORE_JSON_KEY_PATH:-}"
+if [ "$SHOULD_UPLOAD" = true ] && [ -z "$PLAY_KEY_PATH" ]; then
+  for candidate in \
+    "$ROOT_DIR/android/keystores/${APP_SLUG}-play-store-key.json" \
+    "$ROOT_DIR/android/keystores/rexone-play-store-key.json" \
+    "$ROOT_DIR/android/keystores/play-store-key.json" \
+    "$ROOT_DIR/keystores/${APP_SLUG}-play-store-key.json" \
+    "$ROOT_DIR/keystores/rexone-play-store-key.json" \
+    "$ROOT_DIR/../keystores/${APP_SLUG}-play-store-key.json" \
+    "$ROOT_DIR/../keystores/rexone-play-store-key.json"; do
+    if [ -f "$candidate" ]; then
+      PLAY_KEY_PATH="$candidate"
+      break
+    fi
+  done
+fi
+
+BUILD_BANNER=$(echo "$APP_DISPLAY_NAME Android Release & Play Store Publisher" | tr '[:lower:]' '[:upper:]')
 echo "============================================================"
 echo "🤖  $BUILD_BANNER"
 echo "============================================================"
 echo "🎯 Target Environment: $TARGET_ENV"
 echo "📦 Build Target:       $BUILD_MODE"
+echo "🚀 Upload to Play:     $SHOULD_UPLOAD (track=$PLAY_TRACK, status=$PLAY_STATUS)"
+
+if [ "$SHOULD_UPLOAD" = true ]; then
+  if [ -z "$PLAY_KEY_PATH" ] || [ ! -f "$PLAY_KEY_PATH" ]; then
+    echo "❌ Error: Google Play Service Account JSON key not found."
+    echo "   Save your key to one of:"
+    echo "     • $ROOT_DIR/android/keystores/${APP_SLUG}-play-store-key.json"
+    echo "     • $ROOT_DIR/keystores/${APP_SLUG}-play-store-key.json"
+    echo "   Or pass PLAY_STORE_JSON_KEY_PATH=/path/to/key.json, or pass '--build-only' to skip Play Store upload."
+    exit 1
+  fi
+  echo "🔑 Play Store Key:     $PLAY_KEY_PATH"
+fi
 
 # 1. Read app version from pubspec.yaml
 RAW_VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: //' | tr -d '[:space:]')
@@ -103,6 +156,16 @@ BUILD_NUMBER=$(echo "$RAW_VERSION" | cut -d'+' -f2)
 if [ -n "$BUILD_NUMBER_OVERRIDE" ]; then
   BUILD_NUMBER="$BUILD_NUMBER_OVERRIDE"
   echo "🔢 Build Number Override: $BUILD_NUMBER"
+elif [ "$SHOULD_UPLOAD" = true ]; then
+  echo "🔍 Querying Play Store for next available versionCode..."
+  NEXT_PLAY_CODE=$(ruby "$SCRIPT_DIR/upload_play_store.rb" \
+    --key "$PLAY_KEY_PATH" \
+    --package "$PACKAGE_NAME" \
+    --next-version-code)
+  if [[ "$NEXT_PLAY_CODE" =~ ^[0-9]+$ ]] && [ "$NEXT_PLAY_CODE" -gt "$BUILD_NUMBER" ]; then
+    BUILD_NUMBER="$NEXT_PLAY_CODE"
+    echo "🔼 Auto-incremented versionCode from Play Store: $BUILD_NUMBER"
+  fi
 fi
 echo "🏷️ App Version:        v${VERSION_NAME} (Build ${BUILD_NUMBER})"
 echo "📦 Target Package:     $PACKAGE_NAME"
@@ -111,7 +174,9 @@ echo "------------------------------------------------------------"
 
 # 1.1 Fast-fail pre-flight readiness verification
 if [ "$SKIP_PREFLIGHT" = false ] && [ -x "$SCRIPT_DIR/preflight_check.sh" ]; then
-  if ! "$SCRIPT_DIR/preflight_check.sh" android "$TARGET_ENV"; then
+  PREFLIGHT_ARGS=("$TARGET_ENV")
+  [ "$SHOULD_UPLOAD" = false ] && PREFLIGHT_ARGS+=("--build-only")
+  if ! "$SCRIPT_DIR/preflight_check.sh" android "${PREFLIGHT_ARGS[@]}"; then
     echo "❌ Android Release aborted: Pre-flight readiness checks failed."
     echo "💡 Fix the reported issues above or pass --skip-preflight to force compilation."
     exit 1
@@ -255,7 +320,29 @@ if [ -n "$PRIMARY_FILE" ]; then
   fi
 fi
 
+if [ "$SHOULD_UPLOAD" = false ]; then
+  echo "============================================================"
+  if [ "$BUILD_ONLY" = true ]; then
+    echo "🎉 Build finished successfully (--build-only specified). Skipped Google Play upload."
+  else
+    echo "🎉 Build finished successfully (no .aab built). Skipped Google Play upload."
+  fi
+  echo "============================================================"
+  exit 0
+fi
+
+# 7. Upload AAB directly to Google Play
 echo "============================================================"
-echo "👉 Upload your AAB to Google Play Console:"
-echo "   https://play.google.com/console"
+echo "🚀 Uploading to Google Play ($PLAY_TRACK track)..."
+echo "============================================================"
+ruby "$SCRIPT_DIR/upload_play_store.rb" \
+  --key "$PLAY_KEY_PATH" \
+  --package "$PACKAGE_NAME" \
+  --aab "$AAB_PATH" \
+  --track "$PLAY_TRACK" \
+  --status "$PLAY_STATUS"
+
+echo "============================================================"
+echo "🎉 SUCCESS: Uploaded v${VERSION_NAME} (Build ${BUILD_NUMBER}) to Google Play (${PLAY_TRACK})!"
+echo "👉 Inspect release at: https://play.google.com/console"
 echo "============================================================"

@@ -21,8 +21,10 @@ class AppConfig {
 
   // ===== ENVIRONMENT VARIABLES =====
   /// Raw env key injected at build time via --dart-define (e.g. ".env.dev").
-  static String get appEnv =>
-      String.fromEnvironment(AppConstants.envKey, defaultValue: '.env.dev');
+  static const String appEnv = String.fromEnvironment(
+    AppConstants.envKey,
+    defaultValue: AppEnvironment.dev,
+  );
 
   /// Canonical environment name expected by the backend: development | staging | production.
   static String get environment => switch (appEnv) {

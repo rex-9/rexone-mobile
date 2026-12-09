@@ -5,7 +5,7 @@ class AppConstants {
   const AppConstants._();
 
   // ===== ENVIRONMENT KEYS =====
-  static String get envKey => 'APP_ENV';
+  static const envKey = 'APP_ENV';
   static String get nameKey => 'APP_NAME';
   static String get versionKey => 'APP_VERSION';
   static String get apiBaseUrlKey => 'API_BASE_URL';
