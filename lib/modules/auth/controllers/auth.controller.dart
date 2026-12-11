@@ -60,6 +60,7 @@ class AuthController extends GetxController {
   final confirmPin = PinInputController();
 
   bool _googleInitialized = false;
+  bool _isGoogleSigningIn = false;
 
   @override
   void onInit() {
@@ -426,6 +427,8 @@ class AuthController extends GetxController {
   // Google Sign In (existing account signs straight in; a new account
   // gets a challenge token and must set a password to finish sign up).
   Future<void> signInWithGoogle() async {
+    if (_isGoogleSigningIn) return;
+    _isGoogleSigningIn = true;
     try {
       final signIn = GoogleSignIn.instance;
       if (!_googleInitialized) {
@@ -434,12 +437,15 @@ class AuthController extends GetxController {
       }
 
       final user = await signIn.authenticate();
-      const scopes = <String>['email'];
-      final auth = await user.authorizationClient.authorizeScopes(scopes);
-      final accessToken = auth.accessToken;
+      String? googleToken = user.authentication.idToken;
+      if (googleToken == null || googleToken.isEmpty) {
+        const scopes = <String>['email'];
+        final auth = await user.authorizationClient.authorizeScopes(scopes);
+        googleToken = auth.accessToken;
+      }
 
       final response = await _auth.signInWithGoogle(
-        SignInGoogleRequest(idToken: accessToken),
+        SignInGoogleRequest(idToken: googleToken),
       );
 
       final passwordRequired =
@@ -467,12 +473,21 @@ class AuthController extends GetxController {
       } else {
         AppSnackbar.error(response.error ?? response.message);
       }
+    } on GoogleSignInException catch (e, stk) {
+      if (e.code == GoogleSignInExceptionCode.canceled) return;
+      AppSnackbar.error(
+        AppLocales.auth.initial.googleFailure.tr,
+        e: e,
+        stk: stk,
+      );
     } catch (e, stk) {
       AppSnackbar.error(
         AppLocales.auth.initial.googleFailure.tr,
         e: e,
         stk: stk,
       );
+    } finally {
+      _isGoogleSigningIn = false;
     }
   }
 
