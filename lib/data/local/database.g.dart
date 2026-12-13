@@ -224,7 +224,7 @@ class $LocalAssetsTableTable extends LocalAssetsTable
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: false,
-    defaultValue: const Constant('none'),
+    defaultValue: const Constant(MediaDownloadConstants.defaultState),
   );
   static const VerificationMeta _downloadProgressMeta = const VerificationMeta(
     'downloadProgress',

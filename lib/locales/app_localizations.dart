@@ -1,9 +1,9 @@
 // lib/locales/app_localizations.dart
 import 'package:better_player/better_player.dart';
 // ignore: implementation_imports
-import 'package:better_player/src/controls/better_player_cupertino_localizations_delegate.dart';
+import 'package:better_player/src/controls/player_cupertino_localizations_delegate.dart';
 // ignore: implementation_imports
-import 'package:better_player/src/controls/better_player_material_localizations_delegate.dart';
+import 'package:better_player/src/controls/player_material_localizations_delegate.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
@@ -29,15 +29,15 @@ class AppLocalizations {
 
   /// Centralized list of all delegates needed across the application:
   /// - [AppLocalizations.delegate] (App strings)
-  /// - [BetterPlayerMaterialLocalizationsDelegate] (Player material controls)
-  /// - [BetterPlayerCupertinoLocalizationsDelegate] (Player cupertino controls)
+  /// - [PlayerMaterialLocalizationsDelegate] (Player material controls)
+  /// - [PlayerCupertinoLocalizationsDelegate] (Player cupertino controls)
   /// - [GlobalMaterialLocalizations.delegate] (Flutter Material widgets)
   /// - [GlobalWidgetsLocalizations.delegate] (Flutter widget directionality)
   /// - [GlobalCupertinoLocalizations.delegate] (Flutter Cupertino widgets)
   static List<LocalizationsDelegate<dynamic>> get delegates => [
         delegate,
-        BetterPlayerMaterialLocalizationsDelegate(PlayerTranslations()),
-        BetterPlayerCupertinoLocalizationsDelegate(PlayerTranslations()),
+        PlayerMaterialLocalizationsDelegate(PlayerTranslations()),
+        PlayerCupertinoLocalizationsDelegate(PlayerTranslations()),
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
