@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # scripts/release_android.sh
-# Automated local Android release builder (App Bundle & APK)
+# Automated local Android release builder (App Bundle, APK & Google Play Upload)
 # Usage: ./scripts/release_android.sh [prod|uat] [--bundle|--apk|--all]
 # Example: ./scripts/release_android.sh prod --bundle
 
@@ -85,9 +85,9 @@ while [[ $# -gt 0 ]]; do
       echo "  --all                 Build both .aab and .apk"
       echo "  --build-only          Compile artifact(s) without uploading to Google Play"
       echo "  --track <track>       Google Play track: internal (default), alpha, beta, production"
-      echo "  --status <status>     Release status: completed (default), draft"
+      echo "  --status <status>     Release status: completed (default), draft, halted, inProgress"
       echo "  --skip-preflight      Bypass fast-fail preflight readiness checks"
-      echo "  --build-number <num>  Override versionCode (auto-increments from Play Store when omitted)"
+      echo "  --build-number <num>  Override versionCode (auto-resolves from Play Store when omitted)"
       exit 0
       ;;
     *)
@@ -156,17 +156,8 @@ BUILD_NUMBER=$(echo "$RAW_VERSION" | cut -d'+' -f2)
 if [ -n "$BUILD_NUMBER_OVERRIDE" ]; then
   BUILD_NUMBER="$BUILD_NUMBER_OVERRIDE"
   echo "🔢 Build Number Override: $BUILD_NUMBER"
-elif [ "$SHOULD_UPLOAD" = true ]; then
-  echo "🔍 Querying Play Store for next available versionCode..."
-  NEXT_PLAY_CODE=$(ruby "$SCRIPT_DIR/upload_play_store.rb" \
-    --key "$PLAY_KEY_PATH" \
-    --package "$PACKAGE_NAME" \
-    --next-version-code)
-  if [[ "$NEXT_PLAY_CODE" =~ ^[0-9]+$ ]] && [ "$NEXT_PLAY_CODE" -gt "$BUILD_NUMBER" ]; then
-    BUILD_NUMBER="$NEXT_PLAY_CODE"
-    echo "🔼 Auto-incremented versionCode from Play Store: $BUILD_NUMBER"
-  fi
 fi
+
 echo "🏷️ App Version:        v${VERSION_NAME} (Build ${BUILD_NUMBER})"
 echo "📦 Target Package:     $PACKAGE_NAME"
 echo "📱 App Display Name:   $APP_DISPLAY_NAME"
@@ -180,6 +171,34 @@ if [ "$SKIP_PREFLIGHT" = false ] && [ -x "$SCRIPT_DIR/preflight_check.sh" ]; the
     echo "❌ Android Release aborted: Pre-flight readiness checks failed."
     echo "💡 Fix the reported issues above or pass --skip-preflight to force compilation."
     exit 1
+  fi
+fi
+
+# 1.2 Resolve exact next Google Play versionCode after preflight verifies credentials
+if [ -z "$BUILD_NUMBER_OVERRIDE" ] && [ "$SHOULD_UPLOAD" = true ]; then
+  echo "🔍 Querying Play Store for next available versionCode..."
+  if ! NEXT_PLAY_CODE=$(ruby "$SCRIPT_DIR/upload_play_store.rb" \
+    --key "$PLAY_KEY_PATH" \
+    --package "$PACKAGE_NAME" \
+    --next-version-code); then
+    echo "❌ Error: Failed to query Google Play for next versionCode."
+    echo "💡 Fix the Play Store key/permissions error above, pass --build-number <num>, or pass --build-only."
+    exit 1
+  fi
+
+  if ! [[ "$NEXT_PLAY_CODE" =~ ^[0-9]+$ ]] || [ "$NEXT_PLAY_CODE" -lt 1 ]; then
+    echo "❌ Error: Unexpected response when resolving Play Store versionCode: '$NEXT_PLAY_CODE'"
+    exit 1
+  fi
+
+  LATEST_REMOTE=$((NEXT_PLAY_CODE - 1))
+  if [ "$NEXT_PLAY_CODE" -gt "$BUILD_NUMBER" ]; then
+    BUILD_NUMBER="$NEXT_PLAY_CODE"
+    echo "🔢 Auto-resolved next Play Store versionCode: v${VERSION_NAME} (Build ${BUILD_NUMBER}) [latest uploaded: ${LATEST_REMOTE}]"
+  elif [ "$LATEST_REMOTE" -gt 0 ]; then
+    echo "🔢 Build number v${VERSION_NAME} (Build ${BUILD_NUMBER}) is ahead of latest uploaded (${LATEST_REMOTE})."
+  else
+    echo "🔢 No prior Play Store builds found; using v${VERSION_NAME} (Build ${BUILD_NUMBER})."
   fi
 fi
 
@@ -316,11 +335,24 @@ if [ -n "$PRIMARY_FILE" ]; then
   # Reveal in Finder on macOS
   if [[ "$OSTYPE" == "darwin"* ]] && command -v open &> /dev/null; then
     open -R "$PRIMARY_FILE" 2>/dev/null || true
-    echo "📂 Opened artifact folder in Finder for drag-and-drop upload."
+    echo "📂 Opened artifact folder in Finder for inspection."
   fi
 fi
 
+cleanup_release_intermediates() {
+  echo "🧹 Pruning older Android release artifacts (keeping Gradle cache warm and latest 2 artifacts)..."
+  if [ -d "$DEST_DIR" ]; then
+    ls -1t "$DEST_DIR"/*.aab 2>/dev/null | tail -n +3 | while IFS= read -r old_aab; do
+      rm -f "$old_aab"
+    done
+    ls -1t "$DEST_DIR"/*.apk 2>/dev/null | tail -n +3 | while IFS= read -r old_apk; do
+      rm -f "$old_apk"
+    done
+  fi
+}
+
 if [ "$SHOULD_UPLOAD" = false ]; then
+  cleanup_release_intermediates
   echo "============================================================"
   if [ "$BUILD_ONLY" = true ]; then
     echo "🎉 Build finished successfully (--build-only specified). Skipped Google Play upload."
@@ -341,6 +373,8 @@ ruby "$SCRIPT_DIR/upload_play_store.rb" \
   --aab "$AAB_PATH" \
   --track "$PLAY_TRACK" \
   --status "$PLAY_STATUS"
+
+cleanup_release_intermediates
 
 echo "============================================================"
 echo "🎉 SUCCESS: Uploaded v${VERSION_NAME} (Build ${BUILD_NUMBER}) to Google Play (${PLAY_TRACK})!"

@@ -226,7 +226,7 @@ git merge dev
   1. GitHub Actions triggers `.github/workflows/build_android.yaml`.
   2. Injects `.env.uat`, decodes signing keystore, and writes `google-services.json`.
   3. **Fast-Fail Pre-Flight Audit**: Runs `./scripts/preflight_check.sh android uat --ci` in <1s to verify all credentials before building.
-  4. Automatically computes monotonic build number (`base_build + GITHUB_RUN_NUMBER`).
+  4. Resolves the exact next `versionCode` via `scripts/upload_play_store.rb --next-version-code` (`max(latest_uploaded + 1, pubspec_build)` across bundles, APKs, and all tracks, or next sequential Git tag build if `PLAY_STORE_JSON_KEY` is omitted).
   5. Compiles `rexone-uat-v1.0.0-b15.apk` and `rexone-uat-v1.0.0-b15.aab`.
   6. Uploads the AAB directly to Google Play **Internal Testing** for `RexOne UAT`.
   7. Creates a GitHub Pre-Release with attached `.apk` and `.aab` for immediate direct downloads.
@@ -375,12 +375,9 @@ version: 1.0.0+1
 - **`1.0.0` (Version Name)**: The public semver displayed to users on app store pages.
 - **`1` (Build Number)**: The internal machine counter (`versionCode` on Android, `CFBundleVersion` on iOS).
 
-### 5.2 Automated CI Incrementing (Android)
-In `.github/workflows/build_android.yaml`:
-```bash
-BUILD_NUMBER=$(( BASE_BUILD + GITHUB_RUN_NUMBER ))
-```
-Because GitHub Actions increments `GITHUB_RUN_NUMBER` with every commit, your CI builds are guaranteed to never collide or fail due to version code reuse.
+### 5.2 Automated Build Number Resolution (Android & iOS)
+- **Android (`.github/workflows/build_android.yaml` and `./scripts/release_android.sh`)**: Queries the Google Play Developer API (`scripts/upload_play_store.rb --next-version-code`) across all uploaded bundles, APKs, and release tracks (including `draft`, `inProgress`, `halted`, and `completed`), then selects `max(latest_uploaded + 1, pubspec_build)`. When `PLAY_STORE_JSON_KEY` is absent in CI, it advances sequentially from the highest matching Git release tag (`v<version>+<build>` or `v<version>-uat+<build>`).
+- **iOS (`./scripts/release_ios.sh`)**: Queries App Store Connect (`v1/builds` filtered by bundle ID and `CFBundleShortVersionString`) and selects `max(latest_uploaded + 1, pubspec_build)`.
 
 ### 5.3 Updating Version Numbers
 When releasing new milestone versions, bump the version using the updater script:
@@ -428,7 +425,7 @@ flutter analyze lib/ test/ integration_test/
 | Symptom / Error | Root Cause | Exact Resolution |
 | :--- | :--- | :--- |
 | **Android CI**: `Upload key certificate does not match` | Google Play App Signing expects a different certificate from the one used to sign the AAB | Go to Google Play Console ➔ **App Integrity** ➔ **Request upload key reset** and upload `android/keystores/rexone-upload-cert.pem`. |
-| **Android CI**: `Version code X has already been used` | An earlier release in Google Play already used that build number | Run `./scripts/update_app_version.sh 1.0.0+<higher_num>` or push another commit to advance `GITHUB_RUN_NUMBER`. |
+| **Android CI**: `Version code X has already been used` | Play Console contains a release blocked or missed by service account permissions, or a concurrent upload occurred | Verify the service account has **Release apps** permission across all tracks in Play Console, or pass `--build-number <higher_num>` locally (or bump `pubspec.yaml` via `./scripts/update_app_version.sh 1.0.0+<higher_num>`). |
 | **Android CI**: `Google Services JSON missing` | `ANDROID_GOOGLE_SERVICES_JSON` secret not configured in GitHub | Run `./scripts/copy_google_services_android.sh` and paste into GitHub Secrets. |
 | **iOS**: `No suitable application records were found` | App record is missing in App Store Connect or API key lacks permissions | Create the app in App Store Connect under the registered Bundle ID (`com.rex9.rexone`). Ensure API Key has **App Manager** role. |
 | **iOS**: `Asset validation failed: invalid bundle identifier` | Native `Info.plist` bundle ID does not match App Store Connect app | Check `Info.plist` and `TARGET_ENV`. Ensure both `com.rex9.rexone` and `com.rex9.rexone.uat` are registered. |

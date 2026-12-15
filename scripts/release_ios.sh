@@ -185,6 +185,107 @@ EOF
     echo "     $ALT_KEY_FILE"
     exit 1
   fi
+
+  ACTIVE_KEY_FILE="$KEY_FILE"
+  [ -f "$ACTIVE_KEY_FILE" ] || ACTIVE_KEY_FILE="$ALT_KEY_FILE"
+
+  resolve_next_appstore_build_number() {
+    python3 - "$1" "$2" "$3" "$4" "$5" "$6" <<'PY'
+import base64
+import json
+import subprocess
+import sys
+import time
+import urllib.parse
+import urllib.request
+
+key_path, key_id, issuer_id, bundle_id, version_name, local_build_str = sys.argv[1:7]
+local_build = int(local_build_str) if local_build_str.isdigit() else 1
+
+def b64u(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+def der_sig_to_raw(der: bytes) -> bytes:
+    if len(der) < 8 or der[0] != 0x30:
+        raise ValueError("Invalid DER signature")
+    idx = 2 if der[1] < 0x80 else 2 + (der[1] & 0x7F)
+    if der[idx] != 0x02:
+        raise ValueError("Invalid DER integer for r")
+    r_len = der[idx + 1]
+    r_start = idx + 2
+    r_bytes = der[r_start:r_start + r_len].lstrip(b"\x00")
+    s_idx = r_start + r_len
+    if der[s_idx] != 0x02:
+        raise ValueError("Invalid DER integer for s")
+    s_len = der[s_idx + 1]
+    s_start = s_idx + 2
+    s_bytes = der[s_start:s_start + s_len].lstrip(b"\x00")
+    return r_bytes.rjust(32, b"\x00")[-32:] + s_bytes.rjust(32, b"\x00")[-32:]
+
+now = int(time.time())
+header = b64u(json.dumps({"alg": "ES256", "kid": key_id, "typ": "JWT"}, separators=(",", ":")).encode())
+payload = b64u(json.dumps({"iss": issuer_id, "iat": now, "exp": now + 300, "aud": "appstoreconnect-v1"}, separators=(",", ":")).encode())
+signing_input = f"{header}.{payload}".encode("ascii")
+sig_der = subprocess.run(
+    ["openssl", "dgst", "-sha256", "-sign", key_path],
+    input=signing_input,
+    capture_output=True,
+    check=True,
+).stdout
+jwt_token = f"{header}.{payload}.{b64u(der_sig_to_raw(sig_der))}"
+
+def asc_get(url: str) -> dict:
+    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {jwt_token}"})
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+app_query = urllib.parse.urlencode({"filter[bundleId]": bundle_id, "fields[apps]": "bundleId"})
+apps = asc_get(f"https://api.appstoreconnect.apple.com/v1/apps?{app_query}").get("data", [])
+if not apps:
+    print(f"{local_build} 0")
+    sys.exit(0)
+
+app_id = apps[0]["id"]
+builds_query = urllib.parse.urlencode({
+    "filter[app]": app_id,
+    "filter[preReleaseVersion.version]": version_name,
+    "fields[builds]": "version",
+    "limit": "200",
+})
+next_url = f"https://api.appstoreconnect.apple.com/v1/builds?{builds_query}"
+numeric_versions = []
+pages = 0
+while next_url and pages < 5:
+    data = asc_get(next_url)
+    for item in data.get("data", []):
+        ver = str(item.get("attributes", {}).get("version", "")).strip()
+        if ver.isdigit():
+            numeric_versions.append(int(ver))
+    next_url = data.get("links", {}).get("next")
+    pages += 1
+
+if not numeric_versions:
+    print(f"{local_build} 0")
+else:
+    latest = max(numeric_versions)
+    print(f"{max(latest + 1, local_build)} {latest}")
+PY
+  }
+
+  if [ -z "$BUILD_NUMBER_OVERRIDE" ]; then
+    if ASC_RESULT=$(resolve_next_appstore_build_number "$ACTIVE_KEY_FILE" "$APP_STORE_KEY_ID" "$APP_STORE_ISSUER_ID" "$PACKAGE_NAME" "$VERSION_NAME" "$BUILD_NUMBER" 2>/dev/null); then
+      RESOLVED_BUILD=$(echo "$ASC_RESULT" | awk '{print $1}')
+      LATEST_REMOTE=$(echo "$ASC_RESULT" | awk '{print $2}')
+      if [ -n "$RESOLVED_BUILD" ] && [ "$RESOLVED_BUILD" != "$BUILD_NUMBER" ]; then
+        BUILD_NUMBER="$RESOLVED_BUILD"
+        echo "🔢 Auto-resolved next App Store Connect build number: v${VERSION_NAME} (Build ${BUILD_NUMBER}) [latest uploaded: ${LATEST_REMOTE}]"
+      elif [ "${LATEST_REMOTE:-0}" -gt 0 ] 2>/dev/null; then
+        echo "🔢 Build number v${VERSION_NAME} (Build ${BUILD_NUMBER}) is ahead of latest uploaded (${LATEST_REMOTE})."
+      fi
+    else
+      echo "⚠️ Could not query App Store Connect for latest build number; using Build ${BUILD_NUMBER}."
+    fi
+  fi
 fi
 
 # 4. Clean & prepare Flutter dependencies
@@ -246,8 +347,20 @@ if command -v open &> /dev/null; then
   echo "📂 Opened artifact folder in Finder for inspection."
 fi
 
+cleanup_release_intermediates() {
+  echo "🧹 Cleaning intermediate iOS archive files (keeping DerivedData warm)..."
+  rm -rf "$ROOT_DIR/build/ios/archive" "$ROOT_DIR/build/ios/ipa" \
+         "$ROOT_DIR/build.nosync/ios/archive" "$ROOT_DIR/build.nosync/ios/ipa"
+  if [ -d "$DEST_DIR" ]; then
+    ls -1t "$DEST_DIR"/*.ipa 2>/dev/null | tail -n +3 | while IFS= read -r old_ipa; do
+      rm -f "$old_ipa"
+    done
+  fi
+}
+
 # 7. Check if build-only
 if [ "$BUILD_ONLY" = true ]; then
+  cleanup_release_intermediates
   echo "============================================================"
   echo "🎉 Build finished successfully (--build-only specified). Skipped TestFlight upload."
   echo "============================================================"
@@ -267,6 +380,7 @@ xcrun altool --validate-app \
 echo "✅ App Store Connect validation successful!"
 
 if [ "$VALIDATE_ONLY" = true ]; then
+  cleanup_release_intermediates
   echo "🎉 Validation finished successfully (--validate-only specified)."
   exit 0
 fi
@@ -283,6 +397,8 @@ xcrun altool --upload-app \
   --file "$FINAL_IPA_PATH" \
   --apiKey "$APP_STORE_KEY_ID" \
   --apiIssuer "$APP_STORE_ISSUER_ID"
+
+cleanup_release_intermediates
 
 echo "============================================================"
 echo "🎉 SUCCESS: Uploaded v${VERSION_NAME} (Build ${BUILD_NUMBER}) to TestFlight!"

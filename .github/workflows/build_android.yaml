@@ -121,31 +121,80 @@ jobs:
           echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> $GITHUB_ENV
           echo "KEY_ALIAS=$KEY_ALIAS" >> $GITHUB_ENV
 
-      - name: Read App Version from pubspec.yaml
+      - name: Resolve App Version & Play Store versionCode
         id: app_version
         run: |
           RAW_VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: //' | tr -d '[:space:]')
           VERSION_NAME=$(echo "$RAW_VERSION" | cut -d'+' -f1)
           BASE_BUILD=$(echo "$RAW_VERSION" | cut -d'+' -f2)
-          # Automatically increment build number via GitHub run number
-          BUILD_NUMBER=$(( BASE_BUILD + GITHUB_RUN_NUMBER ))
 
           TARGET_ENV="${{ steps.env_selector.outputs.target_env }}"
           PACKAGE_BASE="com.rex9.rexone"
           APP_SLUG="rexone"
 
           if [ "$TARGET_ENV" = "uat" ]; then
+            PACKAGE_NAME="${PACKAGE_BASE}.uat"
+            TAG_PREFIX="v${VERSION_NAME}-uat+"
+          else
+            PACKAGE_NAME="${PACKAGE_BASE}"
+            TAG_PREFIX="v${VERSION_NAME}+"
+          fi
+
+          if [ -n "${PLAY_STORE_JSON_KEY:-}" ]; then
+            TMP_PLAY_KEY=$(mktemp)
+            chmod 600 "$TMP_PLAY_KEY"
+            trap 'rm -f "$TMP_PLAY_KEY"' EXIT
+            printf '%s\n' "$PLAY_STORE_JSON_KEY" > "$TMP_PLAY_KEY"
+
+            if ! NEXT_PLAY_CODE=$(ruby scripts/upload_play_store.rb \
+              --key "$TMP_PLAY_KEY" \
+              --package "$PACKAGE_NAME" \
+              --next-version-code); then
+              echo "❌ ERROR: Failed to query Google Play for next versionCode."
+              exit 1
+            fi
+
+            if ! [[ "$NEXT_PLAY_CODE" =~ ^[0-9]+$ ]] || [ "$NEXT_PLAY_CODE" -lt 1 ]; then
+              echo "❌ ERROR: Unexpected Google Play versionCode response: '$NEXT_PLAY_CODE'"
+              exit 1
+            fi
+
+            LATEST_REMOTE=$((NEXT_PLAY_CODE - 1))
+            if [ "$NEXT_PLAY_CODE" -gt "$BASE_BUILD" ]; then
+              BUILD_NUMBER="$NEXT_PLAY_CODE"
+            else
+              BUILD_NUMBER="$BASE_BUILD"
+            fi
+            echo "Auto-resolved Play Store versionCode: v${VERSION_NAME} (Build ${BUILD_NUMBER}) [latest uploaded: ${LATEST_REMOTE}]"
+          else
+            git fetch --tags --quiet || true
+            MAX_TAG_BUILD=0
+            while IFS= read -r tag; do
+              suffix="${tag#"$TAG_PREFIX"}"
+              if [[ "$suffix" =~ ^[0-9]+$ ]] && [ "$suffix" -gt "$MAX_TAG_BUILD" ]; then
+                MAX_TAG_BUILD="$suffix"
+              fi
+            done < <(git tag -l "${TAG_PREFIX}*")
+
+            NEXT_TAG_BUILD=$((MAX_TAG_BUILD + 1))
+            if [ "$MAX_TAG_BUILD" -gt 0 ] && [ "$NEXT_TAG_BUILD" -gt "$BASE_BUILD" ]; then
+              BUILD_NUMBER="$NEXT_TAG_BUILD"
+            else
+              BUILD_NUMBER="$BASE_BUILD"
+            fi
+            echo "Resolved sequential GitHub tag build number: v${VERSION_NAME} (Build ${BUILD_NUMBER}) [latest tag: ${MAX_TAG_BUILD}]"
+          fi
+
+          if [ "$TARGET_ENV" = "uat" ]; then
             TAG_NAME="v${VERSION_NAME}-uat+${BUILD_NUMBER}"
             RELEASE_TITLE="UAT Android Build v${VERSION_NAME} (Build ${BUILD_NUMBER})"
             APK_NAME="${APP_SLUG}-uat-v${VERSION_NAME}-b${BUILD_NUMBER}.apk"
             AAB_NAME="${APP_SLUG}-uat-v${VERSION_NAME}-b${BUILD_NUMBER}.aab"
-            PACKAGE_NAME="${PACKAGE_BASE}.uat"
           else
             TAG_NAME="v${VERSION_NAME}+${BUILD_NUMBER}"
             RELEASE_TITLE="Production Android Release v${VERSION_NAME} (Build ${BUILD_NUMBER})"
             APK_NAME="${APP_SLUG}-prod-v${VERSION_NAME}-b${BUILD_NUMBER}.apk"
             AAB_NAME="${APP_SLUG}-prod-v${VERSION_NAME}-b${BUILD_NUMBER}.aab"
-            PACKAGE_NAME="${PACKAGE_BASE}"
           fi
 
           echo "Tag Name: $TAG_NAME"
