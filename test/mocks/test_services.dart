@@ -230,6 +230,9 @@ class FakePushNotificationService extends GetxService
   bool get isLocalNotificationsReady => true;
 
   @override
+  bool shouldDisplayForegroundNotification(Map<String, dynamic>? data) => true;
+
+  @override
   Stream<UrlSchemeData>? liveActivityUrlSchemeStream() => null;
 
   @override
@@ -503,6 +506,9 @@ class FakePaymentService extends PaymentService {
   PaginatedResponse<PurchaseModel>? purchasesResponse;
   PaginatedResponse<AccessModel>? accessesResponse;
   ApiResponse<Map<String, dynamic>>? checkoutResponse;
+  ApiResponse<Map<String, dynamic>>? sessionStatusResponse;
+  CreateCheckoutRequest? lastCheckoutRequest;
+  String? lastSessionStatusId;
   ApiResponse<SubscriptionModel>? cancelResponse;
   ApiResponse<SubscriptionModel>? resumeResponse;
 
@@ -584,12 +590,30 @@ class FakePaymentService extends PaymentService {
   Future<ApiResponse<Map<String, dynamic>>> createCheckout(
     CreateCheckoutRequest request,
   ) async {
+    lastCheckoutRequest = request;
     return checkoutResponse ??
         ApiResponse.success(
           message: 'Checkout created',
           statusCode: 200,
           data: {
             PaymentKeys.checkoutUrl: 'https://checkout.stripe.com/test_session',
+            PaymentKeys.sessionId: 'cs_test_default',
+          },
+        );
+  }
+
+  @override
+  Future<ApiResponse<Map<String, dynamic>>> getSessionStatus(
+    String sessionId,
+  ) async {
+    lastSessionStatusId = sessionId;
+    return sessionStatusResponse ??
+        ApiResponse.success(
+          message: 'OK',
+          statusCode: 200,
+          data: {
+            PaymentKeys.status: 'complete',
+            'payment_status': 'paid',
           },
         );
   }

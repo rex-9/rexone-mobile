@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:rexone_mobile/constants/constants.dart';
 import 'package:rexone_mobile/design/components/components.dart';
+import 'package:rexone_mobile/routes/routes.dart';
 import 'package:rexone_mobile/services/services.dart';
 import '../modules/ai/ai.dart';
 import '../modules/auth/auth.dart';
@@ -63,6 +64,7 @@ class SocketController extends GetxController {
         eventType == EWsEventType.sessionExpired ||
         eventType == EWsEventType.sessionInvalidated) {
       _showSnackbar(
+        event,
         eventType,
         message.isNotEmpty
             ? message
@@ -75,7 +77,7 @@ class SocketController extends GetxController {
     }
 
     await _dispatch(event, eventType);
-    _showSnackbar(eventType, message);
+    _showSnackbar(event, eventType, message);
   }
 
   void _handleSpeechEvent(SocketMessage event) {
@@ -109,23 +111,102 @@ class SocketController extends GetxController {
   // SNACKBAR - single source of truth for all socket toasts
   // ============================================================
 
-  void _showSnackbar(EWsEventType eventType, String message) {
-    if (message.isEmpty) return;
+  bool _isIntermediateAiEvent(SocketMessage event, EWsEventType eventType) {
+    if (eventType != EWsEventType.aiResponseReady) return false;
+    final opStatus = event.operationStatus?.toLowerCase();
+    return opStatus == NotificationConstants.statusQueued ||
+        opStatus == NotificationConstants.statusProcessing;
+  }
+
+  bool _isViewedInActiveAiRoom(SocketMessage event) {
+    final ai = AiController.active;
+    if (Get.currentRoute != AppRoutes.ai || ai == null) return false;
+    final roomId = event.data?[AiKeys.roomId]?.toString() ?? '';
+    return roomId.isEmpty || roomId == ai.currentRoomId.value;
+  }
+
+  @visibleForTesting
+  bool shouldSuppressToast(SocketMessage event, EWsEventType eventType) {
+    if (event.data?[NotificationKeys.silent] == true) return true;
+    if (_isIntermediateAiEvent(event, eventType)) return true;
+
+    if (eventType == EWsEventType.aiResponseReady ||
+        eventType == EWsEventType.aiResponseFailed) {
+      return _isViewedInActiveAiRoom(event);
+    }
+
+    final opStatus = event.operationStatus?.toLowerCase();
+    final isFailed = opStatus == NotificationConstants.statusFailed;
+    if (isFailed) return false;
+
+    switch (eventType) {
+      case EWsEventType.assetCompressing:
+      case EWsEventType.assetCompressed:
+        return true;
+
+      case EWsEventType.ttsReady:
+        final ai = AiController.active;
+        if (Get.currentRoute != AppRoutes.ai || ai == null) return false;
+        final roomId = event.data?[AiKeys.roomId]?.toString() ?? '';
+        return roomId.isEmpty || roomId == ai.currentRoomId.value;
+
+      default:
+        return false;
+    }
+  }
+
+  void _openAiFromSnackbar(SocketMessage event) {
+    final link = event.link?.trim();
+    if (link != null && link.isNotEmpty) {
+      unawaited(AppRoutes.handleDeepLink(link));
+      return;
+    }
+
+    final roomId = event.data?[AiKeys.roomId]?.toString();
+    final ai = AiController.active;
+    if (ai != null && Get.currentRoute == AppRoutes.ai) {
+      unawaited(ai.loadHistory(roomId ?? ai.currentRoomId.value));
+      return;
+    }
+
+    AppRoutes.toAi();
+  }
+
+  void _showSnackbar(
+    SocketMessage event,
+    EWsEventType eventType,
+    String message,
+  ) {
+    if (message.trim().isEmpty || shouldSuppressToast(event, eventType)) {
+      return;
+    }
 
     switch (eventType) {
       case EWsEventType.paymentSuccess:
       case EWsEventType.subscriptionCreated:
       case EWsEventType.subscriptionResumed:
       case EWsEventType.welcome:
-      case EWsEventType.aiResponseReady:
       case EWsEventType.assetCompressed:
       case EWsEventType.ttsReady:
         AppSnackbar.success(message);
         break;
 
+      case EWsEventType.aiResponseReady:
+        AppSnackbar.success(
+          message,
+          onTap: () => _openAiFromSnackbar(event),
+        );
+        break;
+
+      case EWsEventType.aiResponseFailed:
+        AppSnackbar.error(
+          message,
+          onTap: () => _openAiFromSnackbar(event),
+        );
+        break;
+
       case EWsEventType.paymentFailed:
       case EWsEventType.subscriptionCanceled:
-      case EWsEventType.aiResponseFailed:
       case EWsEventType.assetCompressionFailed:
       case EWsEventType.ttsFailed:
         AppSnackbar.error(message);
@@ -162,7 +243,8 @@ class SocketController extends GetxController {
     }
 
     // --- AI ---
-    if (Get.isRegistered<AiController>()) {
+    final isIntermediateAi = _isIntermediateAiEvent(event, eventType);
+    if (Get.isRegistered<AiController>() && !isIntermediateAi) {
       final roomId = event.data?[AiKeys.roomId]?.toString();
       final messageId = event.data?[AiKeys.messageId]?.toString();
       await Get.find<AiController>().onSocketEvent(
@@ -173,8 +255,15 @@ class SocketController extends GetxController {
     }
 
     // --- Notification ---
-    if (Get.isRegistered<NotificationController>()) {
-      Get.find<NotificationController>().onSocketNotification(event);
+    if (Get.isRegistered<NotificationController>() && !isIntermediateAi) {
+      final viewedInActiveAiRoom =
+          (eventType == EWsEventType.aiResponseReady ||
+              eventType == EWsEventType.aiResponseFailed) &&
+          _isViewedInActiveAiRoom(event);
+      Get.find<NotificationController>().onSocketNotification(
+        event,
+        markReadImmediately: viewedInActiveAiRoom,
+      );
     }
   }
 }

@@ -265,8 +265,11 @@ class _PaymentLocales {
   final orderSummary = 'payment.order_summary';
   final discountApplied = 'payment.discount_applied';
   final accessGranted = 'payment.access_granted';
+  final checkout = 'payment.checkout';
   final invalidCheckout = 'payment.invalid_checkout';
   final checkoutFailed = 'payment.checkout_failed';
+  final retryCheckout = 'payment.retry_checkout';
+  final openInBrowser = 'payment.open_in_browser';
   final cancelFailed = 'payment.cancel_failed';
   final resumeFailed = 'payment.resume_failed';
   final couponValidationFailed = 'payment.coupon_validation_failed';

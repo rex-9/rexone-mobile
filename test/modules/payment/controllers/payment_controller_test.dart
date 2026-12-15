@@ -323,4 +323,53 @@ void main() {
       expect(controller.hasMore, isFalse);
     });
   });
+
+  group('PaymentController - Stripe Checkout & Return Flow', () {
+    test('startCheckout omits explicit return URLs and launches in-app browser when available', () async {
+      Uri? launchedUri;
+      controller.launchCheckoutUrl = (uri) async {
+        launchedUri = uri;
+        return true;
+      };
+
+      await controller.startCheckout('prod_1');
+
+      expect(
+        launchedUri?.toString(),
+        equals('https://checkout.stripe.com/test_session'),
+      );
+      expect(fakePayment.lastCheckoutRequest?.productId, equals('prod_1'));
+      expect(fakePayment.lastCheckoutRequest?.successUrl, isNull);
+      expect(fakePayment.lastCheckoutRequest?.cancelUrl, isNull);
+    });
+
+    test('handleCheckoutReturn verifies session once and skips duplicate calls for the same session', () async {
+      await controller.handleCheckoutReturn(
+        status: 'success',
+        sessionId: 'cs_live_once',
+      );
+      expect(fakePayment.lastSessionStatusId, equals('cs_live_once'));
+
+      fakePayment.lastSessionStatusId = null;
+      await controller.handleCheckoutReturn(
+        status: 'success',
+        sessionId: 'cs_live_once',
+      );
+      expect(fakePayment.lastSessionStatusId, isNull);
+    });
+
+    test('onSocketEvent paymentFailed refreshes payment data without closing in-app browser', () async {
+      var closedBrowser = false;
+      controller.closeCheckoutBrowser = () async {
+        closedBrowser = true;
+      };
+
+      await controller.onSocketEvent(
+        EWsEventType.paymentFailed,
+        'Your card was declined.',
+      );
+
+      expect(closedBrowser, isFalse);
+    });
+  });
 }

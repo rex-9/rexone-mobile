@@ -1,4 +1,5 @@
 // lib/modules/notification/controllers/notification.controller.dart
+import 'dart:async';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
@@ -176,11 +177,24 @@ class NotificationController extends GetxController {
   }
 
   /// Handle incoming real-time socket notification
-  void onSocketNotification(SocketMessage event) {
+  void onSocketNotification(
+    SocketMessage event, {
+    bool markReadImmediately = false,
+  }) {
     if (event.clients != null &&
         !event.clients!.contains(AppConstants.platformMobile)) {
       return;
     }
+
+    final eventType = event.data?[NotificationKeys.type]?.toString() ?? '';
+    final opStatus = event.operationStatus?.toLowerCase() ?? '';
+    if (eventType == NotificationConstants.aiResponseReady &&
+        (opStatus == NotificationConstants.statusQueued ||
+            opStatus == NotificationConstants.statusProcessing)) {
+      return;
+    }
+
+    final eventId = event.id?.trim();
 
     if (event.data != null) {
       try {
@@ -193,6 +207,9 @@ class NotificationController extends GetxController {
           NotificationKeys.operationId: event.operationId,
           NotificationKeys.operationType: event.operationType,
           NotificationKeys.operationStatus: event.operationStatus,
+          if (markReadImmediately) NotificationKeys.read: true,
+          if (markReadImmediately)
+            NotificationKeys.readAt: DateTime.now().toUtc().toIso8601String(),
           NotificationKeys.clients: event.clients,
           NotificationKeys.metadata: event.data,
           NotificationKeys.createdAt: event.createdAt,
@@ -207,7 +224,7 @@ class NotificationController extends GetxController {
                   n.operationId == operationId),
         );
 
-        if (existingIndex == -1) {
+        if (existingIndex == -1 && !markReadImmediately) {
           unreadCount.value++;
         }
 
@@ -221,8 +238,12 @@ class NotificationController extends GetxController {
       } catch (e) {
         debugPrint('⚠️ [NotificationController] Socket parse error: $e');
       }
-    } else {
+    } else if (!markReadImmediately) {
       unreadCount.value++;
+    }
+
+    if (markReadImmediately && eventId != null && eventId.isNotEmpty) {
+      unawaited(_service.markAsRead(eventId));
     }
 
     // Refresh count from server to stay perfectly accurate

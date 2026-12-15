@@ -13,6 +13,12 @@ class NotificationConstants {
 
   static const List<String> allFilters = [filterAll, filterUnread, filterRead];
 
+  // Operation statuses (matches Core NotificationConstants::OperationStatus)
+  static const String statusQueued = 'queued';
+  static const String statusProcessing = 'processing';
+  static const String statusCompleted = 'completed';
+  static const String statusFailed = 'failed';
+
   // Real-time socket message types
   static const String paymentSuccess = 'payment_success';
   static const String subscriptionCreated = 'subscription_created';

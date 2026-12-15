@@ -11,8 +11,10 @@ import 'package:onesignal_flutter/onesignal_flutter.dart';
 import 'package:rexone_mobile/config/config.dart';
 import 'package:rexone_mobile/constants/constants.dart';
 import 'package:rexone_mobile/models/models.dart';
+import 'package:rexone_mobile/modules/ai/ai.dart';
 import 'package:rexone_mobile/routes/routes.dart';
 import 'package:rexone_mobile/services/analytics.service.dart';
+import 'package:rexone_mobile/services/socket.service.dart';
 
 /// App-level notification stack: OneSignal (remote), local notifications, Live Activities.
 class PushNotificationService extends GetxService {
@@ -61,8 +63,50 @@ class PushNotificationService extends GetxService {
     }
   }
 
+  @visibleForTesting
+  bool shouldDisplayForegroundNotification(Map<String, dynamic>? data) {
+    final type = data?[NotificationKeys.type]?.toString() ?? '';
+    final opStatus =
+        data?[NotificationKeys.operationStatus]?.toString().toLowerCase() ?? '';
+
+    if (type == NotificationConstants.aiResponseReady &&
+        (opStatus == NotificationConstants.statusQueued ||
+            opStatus == NotificationConstants.statusProcessing)) {
+      return false;
+    }
+
+    if (type == NotificationConstants.aiResponseReady ||
+        type == NotificationConstants.aiResponseFailed) {
+      final isSocketConnected =
+          Get.isRegistered<SocketService>() &&
+          Get.find<SocketService>().isConnected.value;
+      if (isSocketConnected) return false;
+
+      final ai = AiController.active;
+      if (Get.currentRoute == AppRoutes.ai && ai != null) {
+        final roomId = data?[AiKeys.roomId]?.toString() ?? '';
+        if (roomId.isEmpty || roomId == ai.currentRoomId.value) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    return true;
+  }
+
   void _setupListeners() {
     try {
+      OneSignal.Notifications.addForegroundWillDisplayListener((event) {
+        if (!shouldDisplayForegroundNotification(
+          event.notification.additionalData,
+        )) {
+          event.preventDefault();
+          return;
+        }
+        event.notification.display();
+      });
+
       OneSignal.Notifications.addClickListener((event) {
         final data = event.notification.additionalData;
         final notificationId = data?[AnalyticsConstants.paramNotificationId]

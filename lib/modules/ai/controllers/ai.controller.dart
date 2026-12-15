@@ -11,6 +11,8 @@ import 'package:rexone_mobile/services/services.dart';
 import '../ai.dart';
 
 class AiController extends GetxController {
+  static AiController? active;
+
   final AiService _ai = Get.find<AiService>();
   final SpeechService _speech = Get.find<SpeechService>();
   final PermissionService _permissions = Get.find<PermissionService>();
@@ -40,6 +42,7 @@ class AiController extends GetxController {
   @override
   void onInit() {
     super.onInit();
+    active = this;
     _playbackWorker = ever(_speech.isPlaying, (playing) {
       if (!playing && !isTtsLoading.value) {
         activeTtsMessageId.value = null;
@@ -56,6 +59,9 @@ class AiController extends GetxController {
 
   @override
   void onClose() {
+    if (identical(active, this)) {
+      active = null;
+    }
     _liveTextWorker?.dispose();
     _playbackWorker?.dispose();
     unawaited(_speech.stopListening());

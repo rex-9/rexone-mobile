@@ -1,5 +1,6 @@
 // lib/routes/app_routes.dart
 
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:rexone_mobile/constants/constants.dart';
@@ -95,8 +96,15 @@ class AppRoutes {
 
   static void toSettings() => Get.toNamed(settings);
   static void toPayment() => Get.toNamed(payment);
-  static void toCheckout({required String url}) =>
-      Get.toNamed(checkout, arguments: {'url': url});
+  static void toCheckout({required String url, String? sessionId}) =>
+      Get.toNamed(
+        checkout,
+        arguments: {
+          'url': url,
+          if (sessionId != null && sessionId.isNotEmpty)
+            PaymentKeys.sessionId: sessionId,
+        },
+      );
   static void toAi() => Get.toNamed(ai);
   static void toProfile() => Get.toNamed(profile);
   static void toNotifications() => Get.toNamed(notifications);
@@ -161,6 +169,31 @@ class AppRoutes {
         return;
       }
 
+      if (target == payment || target.startsWith('$payment?')) {
+        unawaited(closeInAppWebView().catchError((_) {}));
+        if (Get.currentRoute == checkout) {
+          Get.back();
+        }
+        final query = Uri.tryParse(target)?.queryParameters ?? const {};
+        final returnStatus = query['status'];
+        final sessionId = query[PaymentKeys.sessionId];
+        if (Get.isRegistered<PaymentController>() &&
+            ((returnStatus != null && returnStatus.isNotEmpty) ||
+                (sessionId != null && sessionId.isNotEmpty))) {
+          unawaited(
+            Get.find<PaymentController>().handleCheckoutReturn(
+              status: returnStatus,
+              sessionId: sessionId,
+            ),
+          );
+        }
+        if (Get.currentRoute == payment) return;
+        storage?.saveRouteStack([home, payment]);
+        Get.offAllNamed(home);
+        Get.toNamed(payment);
+        return;
+      }
+
       // If user is already on the target route, avoid duplicate push
       if (Get.currentRoute == target) {
         return;
@@ -217,7 +250,9 @@ class AppRoutes {
 
     if (path == '/' || path == home) return home;
     if (path == profile) return profile;
-    if (path == payment || path.startsWith('$payment/')) return payment;
+    if (path == payment || path.startsWith('$payment/')) {
+      return query != null && query.isNotEmpty ? '$payment?$query' : payment;
+    }
     if (path == ai) {
       return query != null && query.isNotEmpty ? '$ai?$query' : ai;
     }

@@ -46,4 +46,5 @@ class NotificationKeys {
   static const String orderId = 'order_id';
   static const String channel = 'channel';
   static const String thumbnail = 'thumbnail';
+  static const String silent = 'silent';
 }

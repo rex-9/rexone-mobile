@@ -235,8 +235,11 @@ class AppTranslations extends Translations {
       AppLocales.payment.orderSummary: 'Order Summary',
       AppLocales.payment.discountApplied: '@discount discount applied',
       AppLocales.payment.accessGranted: 'Access granted successfully!',
+      AppLocales.payment.checkout: 'Checkout',
       AppLocales.payment.invalidCheckout: 'Invalid checkout response',
       AppLocales.payment.checkoutFailed: 'Checkout failed: @error',
+      AppLocales.payment.retryCheckout: 'Retry Checkout',
+      AppLocales.payment.openInBrowser: 'Open in Browser',
       AppLocales.payment.cancelFailed: 'Failed to cancel subscription',
       AppLocales.payment.resumeFailed: 'Failed to resume subscription',
       AppLocales.payment.couponValidationFailed:
@@ -641,9 +644,12 @@ class AppTranslations extends Translations {
           '@discount လျှော့စျေး ထည့်သွင်းပြီးပါပြီ',
       AppLocales.payment.accessGranted:
           'အသုံးပြုခွင့် အောင်မြင်စွာ ပေးအပ်ပြီးပါပြီ!',
+      AppLocales.payment.checkout: 'ငွေပေးချေမှု',
       AppLocales.payment.invalidCheckout:
           'ငွေပေးချေမှု တုံ့ပြန်ချက် မမှန်ကန်ပါ',
       AppLocales.payment.checkoutFailed: 'ငွေပေးချေမှု မအောင်မြင်ပါ: @error',
+      AppLocales.payment.retryCheckout: 'ထပ်မံကြိုးစားမည်',
+      AppLocales.payment.openInBrowser: 'ဘရောက်ဇာတွင် ဖွင့်မည်',
       AppLocales.payment.cancelFailed: 'စာရင်းသွင်းမှု ပယ်ဖျက်ရန် မအောင်မြင်ပါ',
       AppLocales.payment.resumeFailed: 'စာရင်းသွင်းမှု ပြန်စရန် မအောင်မြင်ပါ',
       AppLocales.payment.couponValidationFailed:

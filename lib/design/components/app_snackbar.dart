@@ -27,7 +27,12 @@ class AppSnackbar {
     } catch (_) {}
   }
 
-  static void error(String message, {dynamic e, StackTrace? stk}) {
+  static void error(
+    String message, {
+    dynamic e,
+    StackTrace? stk,
+    VoidCallback? onTap,
+  }) {
     _logError(message, e, stk);
     _show(
       title: AppLocales.common.error.tr,
@@ -35,36 +40,40 @@ class AppSnackbar {
       background: Design.colors.error.withValues(alpha: 0.12),
       foreground: Design.colors.error,
       icon: Design.icons.error,
+      onTap: onTap,
     );
   }
 
-  static void success(String message) {
+  static void success(String message, {VoidCallback? onTap}) {
     _show(
       title: AppLocales.common.success.tr,
       message: message,
       background: Design.colors.success.withValues(alpha: 0.12),
       foreground: Design.colors.success,
       icon: Design.icons.check,
+      onTap: onTap,
     );
   }
 
-  static void warning(String message) {
+  static void warning(String message, {VoidCallback? onTap}) {
     _show(
       title: AppLocales.common.warning.tr,
       message: message,
       background: Design.colors.warning.withValues(alpha: 0.12),
       foreground: Design.colors.warning,
       icon: Design.icons.warning,
+      onTap: onTap,
     );
   }
 
-  static void info(String message) {
+  static void info(String message, {VoidCallback? onTap}) {
     _show(
       title: AppLocales.common.info.tr,
       message: message,
       background: Design.colors.primary.withValues(alpha: 0.12),
       foreground: Design.colors.primary,
       icon: Design.icons.info,
+      onTap: onTap,
     );
   }
 
@@ -75,6 +84,7 @@ class AppSnackbar {
     required Color foreground,
     required IconData icon,
     Duration? duration,
+    VoidCallback? onTap,
   }) {
     final context = Get.context;
     if (context == null || !context.mounted) return;
@@ -105,6 +115,7 @@ class AppSnackbar {
         foreground: foreground,
         icon: icon,
         duration: duration ?? Design.timers.snackbar,
+        onTap: onTap,
         onDismissed: handleDismissed,
       ),
     );
@@ -148,6 +159,7 @@ class _AppSnackbarBanner extends StatefulWidget {
     required this.foreground,
     required this.icon,
     required this.duration,
+    this.onTap,
     required this.onDismissed,
   });
 
@@ -157,6 +169,7 @@ class _AppSnackbarBanner extends StatefulWidget {
   final Color foreground;
   final IconData icon;
   final Duration duration;
+  final VoidCallback? onTap;
   final VoidCallback onDismissed;
 
   @override
@@ -249,7 +262,10 @@ class _AppSnackbarBannerState extends State<_AppSnackbarBanner>
               onDismissed: (_) => _dismissImmediate(),
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: _dismissImmediate,
+                onTap: () {
+                  _dismissImmediate();
+                  widget.onTap?.call();
+                },
                 child: Container(
                   padding: EdgeInsets.symmetric(
                     horizontal: Design.spacing.lg,

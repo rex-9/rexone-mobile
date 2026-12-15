@@ -60,27 +60,20 @@ class _CheckoutBottomSheetState extends State<CheckoutBottomSheet> {
   Widget build(BuildContext context) {
     final product = widget.product;
 
-    return Container(
-      padding: EdgeInsets.only(
-        left: Design.spacing.lg,
-        right: Design.spacing.lg,
-        top: Design.spacing.lg,
-        bottom: MediaQuery.of(context).viewInsets.bottom + Design.spacing.xxl,
-      ),
-      decoration: BoxDecoration(
-        color: context.colors.surface,
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(Design.spacing.radiusXLarge),
-        ),
+    return AppBottomSheet(
+      avoidKeyboard: true,
+      maxHeightFraction: 0.90,
+      padding: EdgeInsets.fromLTRB(
+        Design.spacing.lg,
+        Design.spacing.sm,
+        Design.spacing.lg,
+        Design.spacing.lg,
       ),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const AppHandleBar(),
-            SizedBox(height: Design.spacing.md),
-
             // Header Row
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -361,10 +354,11 @@ class _CheckoutBottomSheetState extends State<CheckoutBottomSheet> {
             // Checkout Button
             Obx(() {
               final applied = _controller.appliedCoupon.value;
-              final isFree =
-                  product.isFree || (applied != null && applied.isFree);
+              final isDirectFreeGrant =
+                  product.isFree ||
+                  (!product.recurring && applied != null && applied.isFree);
 
-              if (isFree) {
+              if (isDirectFreeGrant) {
                 return AppButton(
                   text: AppLocales.payment.claimFreeAccess.tr,
                   type: EButtonType.primary,

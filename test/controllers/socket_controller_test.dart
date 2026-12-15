@@ -3,8 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:rexone_mobile/constants/constants.dart';
 import 'package:rexone_mobile/controllers/socket.controller.dart';
+import 'package:rexone_mobile/modules/ai/ai.dart';
 import 'package:rexone_mobile/modules/auth/auth.dart';
 import 'package:rexone_mobile/modules/notification/notification.dart';
+import 'package:rexone_mobile/routes/routes.dart';
 import 'package:rexone_mobile/services/services.dart';
 import '../mocks/test_services.dart';
 
@@ -156,6 +158,118 @@ void main() {
 
     test('cancels subscription on close', () {
       expect(() => socketController.onClose(), returnsNormally);
+    });
+
+    test('suppresses queued/processing, background compression, and active-room AI toasts', () async {
+      expect(
+        socketController.shouldSuppressToast(
+          SocketMessage(type: SocketKeys.notification, message: 'Compressing'),
+          EWsEventType.assetCompressing,
+        ),
+        isTrue,
+      );
+      expect(
+        socketController.shouldSuppressToast(
+          SocketMessage(type: SocketKeys.notification, message: 'Compressed'),
+          EWsEventType.assetCompressed,
+        ),
+        isTrue,
+      );
+      expect(
+        socketController.shouldSuppressToast(
+          SocketMessage(
+            type: SocketKeys.notification,
+            message: 'Queued',
+            operationStatus: NotificationConstants.statusQueued,
+          ),
+          EWsEventType.aiResponseReady,
+        ),
+        isTrue,
+      );
+
+      Get.put<AiService>(FakeAiService());
+      Get.put<PermissionService>(FakePermissionService());
+      final ai = Get.put(AiController());
+      ai.currentRoomId.value = 'room-1';
+      AiController.active = ai;
+      Get.routing.current = AppRoutes.ai;
+
+      expect(
+        socketController.shouldSuppressToast(
+          SocketMessage(
+            type: SocketKeys.notification,
+            message: 'Ready',
+            data: {AiKeys.roomId: 'room-1'},
+          ),
+          EWsEventType.aiResponseReady,
+        ),
+        isTrue,
+      );
+      expect(
+        socketController.shouldSuppressToast(
+          SocketMessage(
+            type: SocketKeys.notification,
+            message: 'Failed',
+            operationStatus: NotificationConstants.statusFailed,
+            data: {AiKeys.roomId: 'room-1'},
+          ),
+          EWsEventType.aiResponseFailed,
+        ),
+        isTrue,
+      );
+      expect(
+        socketController.shouldSuppressToast(
+          SocketMessage(
+            type: SocketKeys.notification,
+            message: 'Ready',
+            data: {AiKeys.roomId: 'room-other'},
+          ),
+          EWsEventType.aiResponseReady,
+        ),
+        isFalse,
+      );
+
+      fakeNotiService.unreadCount = 0;
+      fakeSocket.emit(
+        SocketMessage(
+          id: 'notif_ai_read',
+          type: SocketKeys.notification,
+          title: 'AI Ready',
+          message: 'Response ready',
+          data: {
+            SocketKeys.type: NotificationConstants.aiResponseReady,
+            AiKeys.roomId: 'room-1',
+          },
+          createdAt: DateTime.now().toIso8601String(),
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      final stored = notiController.notifications.firstWhere(
+        (n) => n.id == 'notif_ai_read',
+      );
+      expect(stored.read, isTrue);
+      expect(notiController.unreadCount.value, equals(0));
+
+      Get.put<AnalyticsService>(FakeAnalyticsService());
+      final push = PushNotificationService();
+      fakeSocket.isConnected.value = false;
+      expect(
+        push.shouldDisplayForegroundNotification({
+          NotificationKeys.type: NotificationConstants.aiResponseReady,
+          AiKeys.roomId: 'room-1',
+        }),
+        isFalse,
+      );
+      expect(
+        push.shouldDisplayForegroundNotification({
+          NotificationKeys.type: NotificationConstants.aiResponseReady,
+          AiKeys.roomId: 'room-other',
+        }),
+        isTrue,
+      );
+
+      AiController.active = null;
     });
   });
 }

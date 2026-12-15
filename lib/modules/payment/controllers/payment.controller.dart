@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:rexone_mobile/constants/constants.dart';
 import 'package:rexone_mobile/design/design.dart';
 import 'package:rexone_mobile/routes/routes.dart';
@@ -11,10 +12,20 @@ import 'package:rexone_mobile/models/models.dart';
 import 'package:rexone_mobile/modules/auth/auth.dart';
 import '../payment.dart';
 
-class PaymentController extends GetxController with PagyControllerMixin<ProductModel> {
+class PaymentController extends GetxController
+    with PagyControllerMixin<ProductModel>, WidgetsBindingObserver {
   late final PaymentService _payment;
   AnalyticsService? _analytics;
   final Set<String> _viewedProductIds = <String>{};
+  final Set<String> _handledSessionIds = <String>{};
+  String? _pendingStripeSessionId;
+  DateTime? _lastSocketSuccessAt;
+
+  @visibleForTesting
+  Future<bool> Function(Uri url)? launchCheckoutUrl;
+
+  @visibleForTesting
+  Future<void> Function()? closeCheckoutBrowser;
 
   /// Aliases [items] from [PagyControllerMixin] for full backward compatibility.
   RxList<ProductModel> get products => items;
@@ -59,6 +70,7 @@ class PaymentController extends GetxController with PagyControllerMixin<ProductM
   @override
   void onInit() {
     super.onInit();
+    WidgetsBinding.instance.addObserver(this);
     _payment = Get.find<PaymentService>();
     _analytics = Get.isRegistered<AnalyticsService>()
         ? Get.find<AnalyticsService>()
@@ -73,8 +85,18 @@ class PaymentController extends GetxController with PagyControllerMixin<ProductM
 
   @override
   void onClose() {
+    WidgetsBinding.instance.removeObserver(this);
     _couponCooldownTimer?.cancel();
     super.onClose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        _pendingStripeSessionId != null &&
+        _pendingStripeSessionId!.isNotEmpty) {
+      unawaited(handleCheckoutReturn(sessionId: _pendingStripeSessionId));
+    }
   }
 
   // ============================================================
@@ -94,12 +116,26 @@ class PaymentController extends GetxController with PagyControllerMixin<ProductM
       case EWsEventType.subscriptionCreated:
       case EWsEventType.subscriptionUpdated:
       case EWsEventType.paymentIntentSucceeded:
+        _lastSocketSuccessAt = DateTime.now();
+        if (_pendingStripeSessionId != null &&
+            _pendingStripeSessionId!.isNotEmpty) {
+          _handledSessionIds.add(_pendingStripeSessionId!);
+          _pendingStripeSessionId = null;
+        }
+        unawaited(_closeBrowserSafely());
+        // Pop the checkout WebView back to the payment page on completion.
+        if (Get.currentRoute == AppRoutes.checkout) {
+          Get.until((route) => route.settings.name != AppRoutes.checkout);
+        }
+        if (Get.isRegistered<AuthController>()) {
+          unawaited(Get.find<AuthController>().getCurrentUser());
+        }
+        await fetchData();
+        break;
       case EWsEventType.paymentFailed:
       case EWsEventType.paymentIntentPaymentFailed:
-        // Pop the checkout WebView back to the payment page.
-        if (Get.currentRoute == AppRoutes.checkout) {
-          Get.back();
-        }
+        // Keep Stripe Hosted Checkout open so the user can read the decline
+        // reason and retry with another card without freezing.
         if (Get.isRegistered<AuthController>()) {
           unawaited(Get.find<AuthController>().getCurrentUser());
         }
@@ -220,9 +256,87 @@ class PaymentController extends GetxController with PagyControllerMixin<ProductM
     await _iap!.restorePurchases();
   }
 
+  Future<void> _closeBrowserSafely() async {
+    try {
+      final closeFn = closeCheckoutBrowser;
+      if (closeFn != null) {
+        await closeFn();
+      } else {
+        await closeInAppWebView();
+      }
+    } catch (_) {}
+  }
+
+  Future<bool> _launchStripeBrowser(Uri uri) async {
+    try {
+      final launcher = launchCheckoutUrl;
+      if (launcher != null) {
+        return await launcher(uri);
+      }
+      return await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> handleCheckoutReturn({String? status, String? sessionId}) async {
+    final normalizedStatus = status?.trim().toLowerCase();
+    if (normalizedStatus == 'cancel') {
+      _pendingStripeSessionId = null;
+      AppSnackbar.info(AppLocales.payment.cancelDesc.tr);
+      return;
+    }
+
+    final cleanSessionId = sessionId?.trim();
+    final effectiveSessionId =
+        (cleanSessionId != null && cleanSessionId.isNotEmpty)
+        ? cleanSessionId
+        : _pendingStripeSessionId;
+
+    if (effectiveSessionId == null || effectiveSessionId.isEmpty) {
+      await fetchData();
+      return;
+    }
+
+    if (_pendingStripeSessionId == effectiveSessionId) {
+      _pendingStripeSessionId = null;
+    }
+    if (_handledSessionIds.contains(effectiveSessionId)) {
+      await fetchData();
+      return;
+    }
+
+    final res = await _payment.getSessionStatus(effectiveSessionId);
+    final sessionStatus = res.data?[PaymentKeys.status]?.toString().toLowerCase();
+    final paymentStatus = res.data?['payment_status']?.toString().toLowerCase();
+    final isCompleted =
+        res.success &&
+        (sessionStatus == 'complete' ||
+            paymentStatus == 'paid' ||
+            paymentStatus == 'no_payment_required');
+
+    if (isCompleted) {
+      _handledSessionIds.add(effectiveSessionId);
+      if (Get.isRegistered<AuthController>()) {
+        unawaited(Get.find<AuthController>().getCurrentUser());
+      }
+      await fetchData();
+      final socketRecentlyNotified =
+          _lastSocketSuccessAt != null &&
+          DateTime.now().difference(_lastSocketSuccessAt!).inSeconds < 5;
+      if (!socketRecentlyNotified) {
+        AppSnackbar.success(AppLocales.payment.successDesc.tr);
+      }
+      return;
+    }
+
+    await fetchData();
+  }
+
   Future<void> startCheckout(String productId, {String? couponCode}) async {
     try {
       final effectiveCode = couponCode ?? appliedCoupon.value?.code;
+
       final response = await _payment.createCheckout(
         CreateCheckoutRequest(
           productId: productId,
@@ -244,12 +358,18 @@ class PaymentController extends GetxController with PagyControllerMixin<ProductM
         }
 
         final checkoutUrl = response.data![PaymentKeys.checkoutUrl]?.toString();
+        final sessionId = response.data![PaymentKeys.sessionId]?.toString();
 
         if (checkoutUrl != null && checkoutUrl.isNotEmpty) {
           removeCoupon();
-          // Navigate to the in-app WebView - Flutter stays in foreground so
-          // the WebSocket connection is preserved throughout checkout.
-          AppRoutes.toCheckout(url: checkoutUrl);
+          _pendingStripeSessionId =
+              (sessionId != null && sessionId.isNotEmpty) ? sessionId : null;
+          final checkoutUri = Uri.tryParse(checkoutUrl);
+          if (checkoutUri != null) {
+            final launched = await _launchStripeBrowser(checkoutUri);
+            if (launched) return;
+          }
+          AppRoutes.toCheckout(url: checkoutUrl, sessionId: sessionId);
         } else {
           AppSnackbar.error(
             response.error ?? AppLocales.payment.invalidCheckout.tr,

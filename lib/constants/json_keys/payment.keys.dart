@@ -5,6 +5,7 @@ class PaymentKeys {
 
   // ===== Checkout session =====
   static const checkoutUrl = 'checkout_url';
+  static const sessionId = 'session_id';
   static const productId = 'product_id';
   static const successUrl = 'success_url';
   static const cancelUrl = 'cancel_url';

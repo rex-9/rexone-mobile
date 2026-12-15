@@ -178,6 +178,7 @@ class ProfilePage extends GetView<ProfileController> {
   void _showPhotoSourceSheet(BuildContext context) {
     Get.bottomSheet(
       _PhotoSourceSheet(controller: controller),
+      isScrollControlled: true,
       backgroundColor: context.colors.background.withValues(alpha: 0),
     );
   }
@@ -190,24 +191,18 @@ class _PhotoSourceSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: EdgeInsets.only(
-        left: Design.spacing.lg,
-        right: Design.spacing.lg,
-        top: Design.spacing.xl,
-        bottom: MediaQuery.of(context).viewInsets.bottom + Design.spacing.xxl,
-      ),
-      decoration: BoxDecoration(
-        color: context.colors.surface,
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(Design.spacing.radiusXLarge),
-        ),
+    return AppBottomSheet(
+      avoidKeyboard: true,
+      maxHeightFraction: 0.90,
+      padding: EdgeInsets.fromLTRB(
+        Design.spacing.lg,
+        Design.spacing.sm,
+        Design.spacing.lg,
+        Design.spacing.lg,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const AppHandleBar(),
-          SizedBox(height: Design.spacing.lg),
           Align(
             alignment: Alignment.centerLeft,
             child: Text(

@@ -22,6 +22,7 @@ class AppPage extends StatelessWidget {
     this.floatingActionButton,
     this.floatingActionButtonLocation,
     this.showExitConfirmation = true,
+    this.dismissKeyboardOnTap = true,
   });
 
   final Widget child;
@@ -35,6 +36,7 @@ class AppPage extends StatelessWidget {
   final Widget? floatingActionButton;
   final FloatingActionButtonLocation? floatingActionButtonLocation;
   final bool showExitConfirmation;
+  final bool dismissKeyboardOnTap;
 
   static bool get isIOS => GetPlatform.isIOS;
 
@@ -48,11 +50,13 @@ class AppPage extends StatelessWidget {
       onPopInvokedWithResult: (bool didPop, dynamic result) async {
         if (!didPop) _handleBackPressed(context);
       },
-      child: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
-        child: page,
-      ),
+      child: dismissKeyboardOnTap
+          ? GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+              child: page,
+            )
+          : page,
     );
   }
 
