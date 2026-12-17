@@ -91,4 +91,24 @@ class AssetKeys {
   // ===== Upload constants (FormData values) =====
   static const assetableUser = 'User';
   static const sourceUpload = 'upload';
+
+  // ===== Direct-to-Garage S3 presigned upload keys =====
+  static const filename = 'filename';
+  static const upload = 'upload';
+  static const uploadId = 'upload_id';
+  static const strategy = 'strategy';
+  static const partSize = 'part_size';
+  static const totalParts = 'total_parts';
+  static const parts = 'parts';
+  static const partNumber = 'part_number';
+  static const partNumbers = 'part_numbers';
+  static const etag = 'etag';
+}
+
+/// Strategy values returned by `POST /v1/assets/uploads/init`.
+class DirectUploadStrategy {
+  const DirectUploadStrategy._();
+
+  static const single = 'single';
+  static const multipart = 'multipart';
 }

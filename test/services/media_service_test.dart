@@ -9,11 +9,27 @@ import 'package:rexone_mobile/services/media.service.dart';
 
 class MockMediaApiService extends ApiService {
   Response? multipartResponse;
+  Response? postResponse;
   String? lastUrl;
   FormData? lastForm;
 
   @override
   void onInit() {}
+
+  @override
+  Future<Response<T>> post<T>(
+    String? url,
+    dynamic body, {
+    String? contentType,
+    Decoder<T>? decoder,
+    Map<String, String>? headers,
+    Map<String, dynamic>? query,
+    Progress? uploadProgress,
+    bool showLoading = true,
+  }) async {
+    return (postResponse as Response<T>?) ??
+        const Response<dynamic>(statusCode: 501, body: {}) as Response<T>;
+  }
 
   @override
   Future<Response<T>> postMultipart<T>(

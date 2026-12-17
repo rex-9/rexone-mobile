@@ -44,7 +44,12 @@ class ServerRoutes {
   static String get currentUser => api('/users/current');
 
   // Media
-  static String get uploadAsset => api('/assets/upload');
+  static String get uploadAsset => api('/assets/uploads');
+  static String get assetUploadsInit => api('/assets/uploads/init');
+  static String assetUploadParts(String id) => api('/assets/uploads/$id/parts');
+  static String assetUploadComplete(String id) =>
+      api('/assets/uploads/$id/complete');
+  static String assetUploadAbort(String id) => api('/assets/uploads/$id');
   static String get assets => api('/assets');
   static String assetPlayback(String id) => api('/assets/$id/playback');
 
