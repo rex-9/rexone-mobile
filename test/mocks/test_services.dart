@@ -1086,6 +1086,10 @@ class FakeMediaService extends MediaService {
     String? assetableId,
     int? durationSecs,
     String? folder,
+    String? title,
+    String? description,
+    void Function(double progress)? onProgress,
+    bool Function()? isCanceled,
   }) async {
     lastUploadedFilePath = filePath;
     lastUploadedType = type;

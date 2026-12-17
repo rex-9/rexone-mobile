@@ -80,6 +80,7 @@ class MyApp extends StatelessWidget {
           supportedLocales: AppLocalizations.supportedLocales,
           debugShowCheckedModeBanner: false,
           initialRoute: AppRoutes.splash,
+          unknownRoute: AppRoutes.unknownRoute,
           getPages: AppRoutes.pages,
           navigatorObservers: [analytics.observer, MiniPlayerRouteObserver()],
           builder: (context, child) {

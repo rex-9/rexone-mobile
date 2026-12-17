@@ -288,6 +288,14 @@ class AppRoutes {
     );
   }
 
+  static final unknownRoute = GetPage(
+    name: '/not-found',
+    page: () => const SplashPage(),
+    binding: BindingsBuilder(() {
+      Get.put(SplashController());
+    }),
+  );
+
   static final pages = [
     // Public Pages
     GetPage(
