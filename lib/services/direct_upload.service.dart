@@ -1,5 +1,6 @@
 // lib/services/direct_upload.service.dart
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -17,6 +18,7 @@ class DirectUploadResult {
     this.canceled = false,
     this.error,
     this.statusCode,
+    this.stackTrace,
   });
 
   final AssetModel? asset;
@@ -25,6 +27,7 @@ class DirectUploadResult {
   final bool canceled;
   final String? error;
   final int? statusCode;
+  final StackTrace? stackTrace;
 
   bool get success => asset != null && !canceled && (response?.success ?? true);
 }
@@ -212,14 +215,18 @@ class DirectUploadService {
             },
           );
           break;
-        } catch (error) {
+        } catch (error, stackTrace) {
           debugPrint(
             '⚠️ [DirectUpload] part $partNumber attempt $attempt failed: $error',
           );
           presignedUrls.remove(partNumber);
           if (attempt == maxPartAttempts) {
             await abortUpload(assetId);
-            return DirectUploadResult(error: error.toString(), statusCode: 503);
+            return DirectUploadResult(
+              error: error.toString(),
+              statusCode: 503,
+              stackTrace: stackTrace,
+            );
           }
           await Future<void>.delayed(Duration(milliseconds: 250 * attempt));
         }
@@ -359,7 +366,12 @@ class DirectUploadService {
       }
 
       final response = await request.close().timeout(const Duration(minutes: 3));
-      final body = await response.drain<String>().catchError((_) => '');
+      var body = '';
+      try {
+        body = await utf8.decodeStream(response);
+      } catch (_) {
+        body = '';
+      }
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw HttpException(
           'S3 PUT failed (${response.statusCode}): $body',

@@ -259,4 +259,111 @@ void main() {
     expect(canceled.canceled, isTrue);
     expect(fakeApi.deleteCalls, contains(ServerRoutes.assetUploadAbort('asset-cancel')));
   });
+
+  group('real HttpClient slice PUT', () {
+    late HttpOverrides? previousOverrides;
+    late HttpServer server;
+
+    setUp(() async {
+      previousOverrides = HttpOverrides.current;
+      HttpOverrides.global = null;
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    });
+
+    tearDown(() async {
+      await server.close(force: true);
+      HttpOverrides.global = previousOverrides;
+    });
+
+    test('completes real single PUT with 200 OK and empty response body', () async {
+      final receivedBytes = <int>[];
+      server.listen((request) async {
+        await for (final chunk in request) {
+          receivedBytes.addAll(chunk);
+        }
+        request.response.statusCode = HttpStatus.ok;
+        request.response.headers.set(HttpHeaders.etagHeader, '"real-etag-1"');
+        await request.response.close();
+      });
+
+      final uploadUrl = 'http://127.0.0.1:${server.port}/upload';
+      fakeApi.postHandlers[ServerRoutes.assetUploadsInit] = (_) => Response(
+        statusCode: 201,
+        body: {
+          'status': {'code': 201, 'success': true, 'message': 'Initialized'},
+          'data': {
+            'asset': {'id': 'asset-real'},
+            'upload': {
+              'strategy': DirectUploadStrategy.single,
+              'upload_id': null,
+              'content_type': 'audio/mp4',
+              'part_size': 25,
+              'total_parts': 1,
+              'parts': [
+                {'part_number': 1, 'url': uploadUrl},
+              ],
+            },
+          },
+        },
+      );
+      fakeApi.postHandlers[ServerRoutes.assetUploadComplete('asset-real')] =
+          (_) => const Response(
+            statusCode: 200,
+            body: {
+              'status': {'code': 200, 'success': true, 'message': 'Completed'},
+              'data': {
+                'id': 'asset-real',
+                'name': 'user/1/sample.m4a',
+                'url': 'https://s3.example.com/user/1/sample.m4a',
+                'type': 'general',
+                'source': 'upload',
+                'status': 'ready',
+                'size_bytes': 25,
+              },
+            },
+          );
+
+      final service = DirectUploadService(api: fakeApi);
+      final res = await service.uploadFile(filePath: sampleFile.path);
+      expect(res.success, isTrue);
+      expect(res.asset?.id, equals('asset-real'));
+      expect(receivedBytes, equals(sampleFile.readAsBytesSync()));
+    });
+
+    test('includes decoded S3 XML error body and aborts on 403 PUT failure', () async {
+      server.listen((request) async {
+        await request.drain<void>();
+        request.response.statusCode = HttpStatus.forbidden;
+        request.response.write('<Error><Code>SignatureDoesNotMatch</Code></Error>');
+        await request.response.close();
+      });
+
+      final uploadUrl = 'http://127.0.0.1:${server.port}/upload';
+      fakeApi.postHandlers[ServerRoutes.assetUploadsInit] = (_) => Response(
+        statusCode: 201,
+        body: {
+          'status': {'code': 201, 'success': true, 'message': 'Initialized'},
+          'data': {
+            'asset': {'id': 'asset-403'},
+            'upload': {
+              'strategy': DirectUploadStrategy.single,
+              'upload_id': null,
+              'part_size': 25,
+              'total_parts': 1,
+              'parts': [
+                {'part_number': 1, 'url': uploadUrl},
+              ],
+            },
+          },
+        },
+      );
+
+      final service = DirectUploadService(api: fakeApi, maxPartAttempts: 1);
+      final res = await service.uploadFile(filePath: sampleFile.path);
+      expect(res.success, isFalse);
+      expect(res.error, contains('S3 PUT failed (403)'));
+      expect(res.error, contains('SignatureDoesNotMatch'));
+      expect(fakeApi.deleteCalls, contains(ServerRoutes.assetUploadAbort('asset-403')));
+    });
+  });
 }

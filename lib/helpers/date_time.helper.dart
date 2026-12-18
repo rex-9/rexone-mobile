@@ -1,4 +1,5 @@
 // lib/helpers/date_time.helper.dart
+import 'package:flutter/widgets.dart';
 
 class AppDateTime {
   const AppDateTime._();
@@ -52,5 +53,62 @@ class AppDateTime {
     final day = date.day.toString().padLeft(2, '0');
     final month = date.month.toString().padLeft(2, '0');
     return '$day/$month/${date.year}';
+  }
+
+  /// Returns whether the device is configured to display 24-hour time.
+  static bool use24HourFormat([BuildContext? context]) {
+    if (context != null) {
+      final media = MediaQuery.maybeAlwaysUse24HourFormatOf(context);
+      if (media != null) return media;
+    }
+    try {
+      return WidgetsBinding.instance.platformDispatcher.alwaysUse24HourFormat;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Formats a local wall-clock time respecting the device's 12h/24h setting
+  /// (`6:30 PM` on 12h devices, `18:30` on 24h devices).
+  static String formatLocalTime(
+    DateTime value, {
+    BuildContext? context,
+    bool? alwaysUse24HourFormat,
+  }) {
+    final local = value.isUtc ? value.toLocal() : value;
+    final use24h = alwaysUse24HourFormat ?? use24HourFormat(context);
+    final minute = local.minute.toString().padLeft(2, '0');
+    if (use24h) {
+      final hour = local.hour.toString().padLeft(2, '0');
+      return '$hour:$minute';
+    }
+    final hour12 = local.hour % 12 == 0 ? 12 : local.hour % 12;
+    final period = local.hour >= 12 ? 'PM' : 'AM';
+    return '$hour12:$minute $period';
+  }
+
+  /// Formats a local time range respecting the device's 12h/24h setting
+  /// (`7:30 - 8:30 PM` or `11:30 AM - 12:30 PM` on 12h; `19:30 - 20:30` on 24h).
+  static String formatLocalTimeRange(
+    DateTime start,
+    DateTime? end, {
+    BuildContext? context,
+    bool? alwaysUse24HourFormat,
+  }) {
+    final localStart = start.isUtc ? start.toLocal() : start;
+    final use24h = alwaysUse24HourFormat ?? use24HourFormat(context);
+    final startText = formatLocalTime(
+      localStart,
+      alwaysUse24HourFormat: use24h,
+    );
+    if (end == null) return startText;
+    final localEnd = end.isUtc ? end.toLocal() : end;
+    if (!localEnd.isAfter(localStart)) return startText;
+    final endText = formatLocalTime(localEnd, alwaysUse24HourFormat: use24h);
+    if (!use24h && (localStart.hour >= 12) == (localEnd.hour >= 12)) {
+      final startNoPeriod = startText.replaceFirst(RegExp(r'\s*(AM|PM)$'), '');
+      return '$startNoPeriod - $endText';
+    }
+    return '$startText - $endText';
   }
 }
