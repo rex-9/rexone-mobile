@@ -119,6 +119,19 @@ class AppRoutes {
 
   static void toVideoPlayer() => Get.toNamed(videoPlayer);
 
+  static bool _isProtectedRoute(String routeName) {
+    final path = Uri.tryParse(routeName)?.path ?? routeName;
+    return pages.any(
+      (page) =>
+          page.name == path &&
+          (page.middlewares?.any((m) => m is GuardRoutes) ?? false),
+    );
+  }
+
+  static bool get _hasActiveHomeRoot =>
+      Get.isRegistered<HomeController>() &&
+      _isProtectedRoute(Get.currentRoute);
+
   /// Resolves and routes an incoming deep link or notification link.
   ///
   /// External links prompt confirmation before opening. Unsupported or
@@ -188,6 +201,10 @@ class AppRoutes {
           );
         }
         if (Get.currentRoute == payment) return;
+        if (_hasActiveHomeRoot) {
+          Get.toNamed(payment);
+          return;
+        }
         storage?.saveRouteStack([home, payment]);
         Get.offAllNamed(home);
         Get.toNamed(payment);
@@ -202,10 +219,18 @@ class AppRoutes {
       // User is authenticated: ensure Home is the base of the back stack
       if (target == home) {
         storage?.saveRouteStack([home]);
+        if (_hasActiveHomeRoot) {
+          Get.until((route) => route.settings.name == home || route.isFirst);
+          return;
+        }
         toHome();
         return;
       }
 
+      if (_hasActiveHomeRoot) {
+        Get.toNamed(target);
+        return;
+      }
       storage?.saveRouteStack([home, target]);
       Get.offAllNamed(home);
       Get.toNamed(target);
@@ -324,7 +349,9 @@ class AppRoutes {
       name: home,
       page: () => const HomePage(),
       binding: BindingsBuilder(() {
-        Get.put(HomeController());
+        if (!Get.isRegistered<HomeController>()) {
+          Get.put(HomeController());
+        }
       }),
       middlewares: [GuardRoutes()],
     ),

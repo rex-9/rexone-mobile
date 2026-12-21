@@ -273,7 +273,7 @@ void main() {
 
           expect(find.text('Welcome to RexOne QA'), findsOneWidget);
           expect(find.text('Open AI Profiles'), findsOneWidget);
-          expect(find.text('System'), findsOneWidget);
+          expect(find.text('Info'), findsOneWidget);
           expect(tester.takeException(), isNull);
         }
       },

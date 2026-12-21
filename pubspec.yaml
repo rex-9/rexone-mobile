@@ -66,6 +66,8 @@ dependencies:
   better_player: ^1.39.0
   in_app_purchase: ^3.3.2
   app_links: ^7.2.2
+  timeago: ^3.7.1
+  intl: any
 
 dev_dependencies:
   flutter_test:

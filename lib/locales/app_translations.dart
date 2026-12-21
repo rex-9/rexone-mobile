@@ -7,6 +7,28 @@ import 'app_locales.dart';
 class AppTranslations extends Translations {
   static const supportedLocales = {'en_US': 'English', 'my_MM': 'မြန်မာ'};
 
+  static Map<String, Map<String, String>>? _cachedKeys;
+
+  static String translate(
+    String key, {
+    String? localeCode,
+    Map<String, String> params = const {},
+  }) {
+    final map = _cachedKeys ??= AppTranslations().keys;
+    final normalized = (localeCode ?? Get.locale?.languageCode ?? 'en')
+        .trim()
+        .toLowerCase();
+    final localeKey = map.keys.firstWhere(
+      (k) => k.toLowerCase().startsWith(normalized),
+      orElse: () => 'en_US',
+    );
+    var text = map[localeKey]?[key] ?? map['en_US']?[key] ?? key;
+    params.forEach((k, v) {
+      text = text.replaceAll('@$k', v);
+    });
+    return text;
+  }
+
   @override
   Map<String, Map<String, String>> get keys => {
     'en_US': {
@@ -31,6 +53,10 @@ class AppTranslations extends Translations {
       AppLocales.common.connectionLost: 'Offline mode',
       AppLocales.common.connectionRestored: 'Connection is safe and sound',
       AppLocales.common.noInternet: 'No internet connection',
+      AppLocales.common.today: 'Today',
+      AppLocales.common.yesterday: 'Yesterday',
+      AppLocales.common.tomorrow: 'Tomorrow',
+      AppLocales.common.inDays: 'in @count days',
 
       // Auth Shared
       AppLocales.auth.shared.emailLabel: 'Email',
@@ -438,6 +464,10 @@ class AppTranslations extends Translations {
       AppLocales.common.connectionRestored:
           'အင်တာနက်လိုင်း ပြန်လည်ကောင်းမွန်သွားပါပြီ',
       AppLocales.common.noInternet: 'အင်တာနက်လိုင်း မရှိပါ',
+      AppLocales.common.today: 'ယနေ့',
+      AppLocales.common.yesterday: 'မနေ့က',
+      AppLocales.common.tomorrow: 'မနက်ဖြန်',
+      AppLocales.common.inDays: '@count ရက်အတွင်း',
 
       // Auth Shared
       AppLocales.auth.shared.emailLabel: 'အီးမေးလ်',

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:rexone_mobile/constants/constants.dart';
 import 'package:rexone_mobile/design/design.dart';
+import 'package:rexone_mobile/helpers/helpers.dart';
 import '../controllers/notification.controller.dart';
 import '../models/notification.model.dart';
 
@@ -44,15 +45,6 @@ class _NotificationPageState extends State<NotificationPage> {
     }
   }
 
-  String _formatTimeAgo(DateTime dateTime) {
-    final diff = DateTime.now().difference(dateTime);
-    if (diff.inSeconds < 60) return 'Just now';
-    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
-    if (diff.inHours < 24) return '${diff.inHours}h ago';
-    if (diff.inDays < 7) return '${diff.inDays}d ago';
-    return '${dateTime.day.toString().padLeft(2, '0')}/${dateTime.month.toString().padLeft(2, '0')}/${dateTime.year}';
-  }
-
   bool _isOverflowing(NotificationModel item) {
     return item.message.length > 85 ||
         item.message.contains('\n') ||
@@ -65,23 +57,38 @@ class _NotificationPageState extends State<NotificationPage> {
     if (typeStr.isEmpty) return null;
 
     if (typeStr.contains('error') || typeStr.contains('fail')) {
-      return const AppBadge(text: 'Error', type: EBadgeVariant.error);
+      return AppBadge(
+        text: AppLocales.common.error.tr,
+        type: EBadgeVariant.error,
+      );
     }
     if (typeStr.contains('warn')) {
-      return const AppBadge(text: 'Warning', type: EBadgeVariant.warning);
+      return AppBadge(
+        text: AppLocales.common.warning.tr,
+        type: EBadgeVariant.warning,
+      );
     }
     if (typeStr.contains('success') ||
         typeStr.contains('complete') ||
         typeStr.contains('paid')) {
-      return const AppBadge(text: 'Success', type: EBadgeVariant.success);
+      return AppBadge(
+        text: AppLocales.common.success.tr,
+        type: EBadgeVariant.success,
+      );
     }
     if (typeStr.contains('marketing') || typeStr.contains('promo')) {
-      return const AppBadge(text: 'Promo', type: EBadgeVariant.secondary);
+      return AppBadge(
+        text: AppLocales.common.info.tr,
+        type: EBadgeVariant.secondary,
+      );
     }
     if (typeStr.contains('system') ||
         typeStr.contains('iam') ||
         typeStr.contains('broadcast')) {
-      return const AppBadge(text: 'System', type: EBadgeVariant.info);
+      return AppBadge(
+        text: AppLocales.common.info.tr,
+        type: EBadgeVariant.info,
+      );
     }
     return null;
   }
@@ -133,12 +140,21 @@ class _NotificationPageState extends State<NotificationPage> {
                       badge,
                       SizedBox(width: Design.spacing.sm),
                     ],
-                    const Spacer(),
                     Text(
-                      _formatTimeAgo(item.createdAt),
+                      AppDateTime.formatTimeAgo(item.createdAt),
                       style: typo.caption.copyWith(
                         color: colors.textSecondary.withValues(alpha: 0.7),
                       ),
+                    ),
+                    const Spacer(),
+                    AppButton(
+                      type: EButtonType.icon,
+                      icon: Design.icons.close,
+                      tooltip:
+                          MaterialLocalizations.of(sheetContext)
+                              .closeButtonTooltip,
+                      color: colors.textSecondary,
+                      onPressed: () => Navigator.pop(sheetContext),
                     ),
                   ],
                 ),
@@ -162,32 +178,19 @@ class _NotificationPageState extends State<NotificationPage> {
                     ),
                   ),
                 ),
-                SizedBox(height: Design.spacing.xl),
-                Row(
-                  children: [
-                    Expanded(
-                      child: AppButton(
-                        text: AppLocales.common.cancel.tr,
-                        type: EButtonType.secondary,
-                        onPressed: () => Navigator.pop(sheetContext),
-                      ),
-                    ),
-                    if (item.link != null && item.link!.isNotEmpty) ...[
-                      SizedBox(width: Design.spacing.md),
-                      Expanded(
-                        child: AppButton(
-                          text: ctaText,
-                          type: EButtonType.primary,
-                          icon: Design.icons.openLink,
-                          onPressed: () {
-                            Navigator.pop(sheetContext);
-                            _controller.handleNotificationTap(item);
-                          },
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
+                if (item.link != null && item.link!.isNotEmpty) ...[
+                  SizedBox(height: Design.spacing.xl),
+                  AppButton(
+                    text: ctaText,
+                    type: EButtonType.primary,
+                    icon: Design.icons.openLink,
+                    isExpanded: true,
+                    onPressed: () {
+                      Navigator.pop(sheetContext);
+                      _controller.handleNotificationTap(item);
+                    },
+                  ),
+                ],
               ],
             ),
           ),
@@ -197,7 +200,8 @@ class _NotificationPageState extends State<NotificationPage> {
   }
 
   void _handleNotificationTap(NotificationModel item) {
-    if (_isOverflowing(item)) {
+    final hasLink = item.link != null && item.link!.trim().isNotEmpty;
+    if (_isOverflowing(item) || !hasLink) {
       _controller.markAsRead(item);
       _showDetailBottomSheet(item);
     } else {
@@ -543,7 +547,7 @@ class _NotificationPageState extends State<NotificationPage> {
                       ),
                       SizedBox(width: Design.spacing.sm),
                       Text(
-                        _formatTimeAgo(item.createdAt),
+                        AppDateTime.formatTimeAgo(item.createdAt),
                         style: typo.caption.copyWith(
                           color: colors.textSecondary.withValues(alpha: 0.7),
                         ),

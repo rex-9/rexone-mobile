@@ -75,5 +75,66 @@ void main() {
         '10:00 - 11:00',
       );
     });
+
+    test('formats relative dates and exact dates with timeago + intl', () {
+      final now = DateTime(2026, 12, 21, 14, 0);
+
+      expect(
+        AppDateTime.formatRelativeDate(DateTime(2026, 12, 21, 9, 0), now: now, locale: 'en'),
+        'Today',
+      );
+      expect(
+        AppDateTime.formatRelativeDate(DateTime(2026, 12, 20, 23, 0), now: now, locale: 'en'),
+        'Yesterday',
+      );
+      expect(
+        AppDateTime.formatRelativeDate(DateTime(2026, 12, 22, 8, 0), now: now, locale: 'en'),
+        'Tomorrow',
+      );
+      expect(
+        AppDateTime.formatRelativeDate(DateTime(2026, 12, 19, 10, 0), now: now, locale: 'en'),
+        '2 days ago',
+      );
+      expect(
+        AppDateTime.formatRelativeDate(DateTime(2026, 12, 23, 10, 0), now: now, locale: 'en'),
+        'in 2 days',
+      );
+      expect(
+        AppDateTime.formatRelativeDate(DateTime(2026, 12, 12, 10, 0), now: now, locale: 'en'),
+        'Dec 12',
+      );
+      expect(
+        AppDateTime.formatRelativeDate(DateTime(2027, 1, 16, 10, 0), now: now, locale: 'en'),
+        'Jan 16, 2027',
+      );
+      expect(
+        AppDateTime.formatRelativeDate(DateTime(2026, 12, 21, 9, 0), now: now, locale: 'my'),
+        'ယနေ့',
+      );
+      expect(
+        AppDateTime.formatRelativeDate(DateTime(2026, 12, 20, 9, 0), now: now, locale: 'my'),
+        'မနေ့က',
+      );
+      expect(
+        AppDateTime.formatRelativeDate(DateTime(2026, 12, 22, 9, 0), now: now, locale: 'my'),
+        'မနက်ဖြန်',
+      );
+      expect(
+        AppDateTime.formatRelativeDate(DateTime(2026, 12, 19, 9, 0), now: now, locale: 'my'),
+        'လွန်ခဲ့သော ၂ ရက်',
+      );
+      expect(
+        AppDateTime.formatRelativeDate(DateTime(2026, 12, 23, 9, 0), now: now, locale: 'my'),
+        '2 ရက်အတွင်း',
+      );
+      expect(
+        AppDateTime.formatTimeAgo(
+          DateTime(2026, 12, 21, 13, 55),
+          now: now,
+          locale: 'en',
+        ),
+        '5 minutes ago',
+      );
+    });
   });
 }

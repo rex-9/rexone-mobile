@@ -170,6 +170,10 @@ class _CommonLocales {
   final connectionLost = 'common.connection_lost';
   final connectionRestored = 'common.connection_restored';
   final noInternet = 'common.no_internet';
+  final today = 'common.today';
+  final yesterday = 'common.yesterday';
+  final tomorrow = 'common.tomorrow';
+  final inDays = 'common.in_days';
 }
 
 class _SettingLocales {
