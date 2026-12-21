@@ -57,6 +57,8 @@ class AppTranslations extends Translations {
       AppLocales.common.yesterday: 'Yesterday',
       AppLocales.common.tomorrow: 'Tomorrow',
       AppLocales.common.inDays: 'in @count days',
+      AppLocales.common.imageLoadFailed: 'Image unavailable',
+      AppLocales.common.tapToRetry: 'Tap to retry',
 
       // Auth Shared
       AppLocales.auth.shared.emailLabel: 'Email',
@@ -468,6 +470,8 @@ class AppTranslations extends Translations {
       AppLocales.common.yesterday: 'မနေ့က',
       AppLocales.common.tomorrow: 'မနက်ဖြန်',
       AppLocales.common.inDays: '@count ရက်အတွင်း',
+      AppLocales.common.imageLoadFailed: 'ပုံကို ဖွင့်၍မရပါ',
+      AppLocales.common.tapToRetry: 'ထပ်မံကြိုးစားရန်',
 
       // Auth Shared
       AppLocales.auth.shared.emailLabel: 'အီးမေးလ်',

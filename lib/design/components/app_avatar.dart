@@ -71,6 +71,7 @@ class AppAvatar extends StatelessWidget {
             width: diameter,
             height: diameter,
             fit: BoxFit.cover,
+            placeholder: fallback,
             fallback: fallback,
           ),
         ),

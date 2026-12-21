@@ -174,6 +174,8 @@ class _CommonLocales {
   final yesterday = 'common.yesterday';
   final tomorrow = 'common.tomorrow';
   final inDays = 'common.in_days';
+  final imageLoadFailed = 'common.image_load_failed';
+  final tapToRetry = 'common.tap_to_retry';
 }
 
 class _SettingLocales {
