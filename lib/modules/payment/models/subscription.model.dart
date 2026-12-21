@@ -6,6 +6,7 @@ class SubscriptionModel {
   final String status;
   final String productId;
   final String? provider;
+  final String? providerLabel;
   final String? providerSubscriptionId;
   final String? providerPriceId;
   final String currency;
@@ -30,6 +31,7 @@ class SubscriptionModel {
     required this.status,
     required this.productId,
     this.provider,
+    this.providerLabel,
     this.providerSubscriptionId,
     this.providerPriceId,
     required this.currency,
@@ -65,6 +67,7 @@ class SubscriptionModel {
       status: status,
       productId: json[PaymentKeys.productId]?.toString() ?? '',
       provider: json[PaymentKeys.provider]?.toString(),
+      providerLabel: json[PaymentKeys.providerLabel]?.toString(),
       providerSubscriptionId: subId.isNotEmpty ? subId : null,
       providerPriceId: priceId.isNotEmpty ? priceId : null,
       currency: json[PaymentKeys.currency]?.toString() ?? '',

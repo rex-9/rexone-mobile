@@ -70,6 +70,7 @@ abstract final class BadgeStatuses {
   static const String canceled = 'canceled';
   static const String pastDue = 'past_due';
   static const String newStatus = 'new';
+  static const String reviewed = 'reviewed';
   static const String info = 'info';
   static const String paused = 'paused';
 }
@@ -84,11 +85,11 @@ abstract final class BadgePriorities {
 }
 
 abstract final class BadgeSeverities {
-  static const String fatal = 'fatal';
+  static const String critical = 'critical';
   static const String error = 'error';
-  static const String warn = 'warn';
   static const String warning = 'warning';
   static const String info = 'info';
+  static const String debug = 'debug';
 }
 
 abstract final class BadgeRoles {

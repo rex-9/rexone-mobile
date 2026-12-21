@@ -10,6 +10,7 @@ class PurchaseModel {
   final String? productName;
   final String? createdAt;
   final String? provider;
+  final String? providerLabel;
   final String? providerPaymentId;
 
   PurchaseModel({
@@ -22,6 +23,7 @@ class PurchaseModel {
     this.productName,
     this.createdAt,
     this.provider,
+    this.providerLabel,
     this.providerPaymentId,
   });
 
@@ -43,6 +45,7 @@ class PurchaseModel {
       productName: json[PaymentKeys.productName]?.toString(),
       createdAt: json[PaymentKeys.createdAt]?.toString(),
       provider: json[PaymentKeys.provider]?.toString(),
+      providerLabel: json[PaymentKeys.providerLabel]?.toString(),
       providerPaymentId: json[PaymentKeys.providerPaymentId]?.toString(),
     );
   }

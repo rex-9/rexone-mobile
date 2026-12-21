@@ -14,6 +14,7 @@ class PaymentKeys {
 
   // ===== Universal Provider Keys =====
   static const provider = 'provider';
+  static const providerLabel = 'provider_label';
   static const providerPaymentId = 'provider_payment_id';
   static const providerSubscriptionId = 'provider_subscription_id';
   static const providerPriceId = 'provider_price_id';
