@@ -420,6 +420,73 @@ except:
       else
         add_pass "Android Release Keystore" "Keystore verified ($RESOLVED_KEYSTORE, alias: $KEY_ALIAS)"
       fi
+
+      # 2.3b Google Sign-In OAuth Integrity (Web client + Release Keystore SHA-1)
+      if [ -f "$GS_JSON" ] && command -v python3 &>/dev/null; then
+        KEYSTORE_SHA1=""
+        if [ "$KT_CHECK" = "ok" ] && command -v keytool &>/dev/null; then
+          KEYSTORE_SHA1=$(keytool -list -v -keystore "$RESOLVED_KEYSTORE" -storepass "$STORE_PASS" -alias "$KEY_ALIAS" 2>/dev/null \
+            | awk -F'SHA1: ' '/SHA1:/{print $2; exit}' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]' || true)
+        fi
+        ENV_FILE_FOR_SSO="$ROOT_DIR/.env.$TARGET_ENV"
+        CONFIGURED_SERVER_CLIENT_ID=""
+        if [ -f "$ENV_FILE_FOR_SSO" ]; then
+          CONFIGURED_SERVER_CLIENT_ID=$(grep '^GOOGLE_SERVER_CLIENT_ID=' "$ENV_FILE_FOR_SSO" | head -n1 | cut -d'=' -f2- | tr -d "\r \"'" || true)
+        fi
+        SSO_CHECK=$(python3 - "$GS_JSON" "$PACKAGE_NAME" "$PACKAGE_BASE" "$KEYSTORE_SHA1" "$CONFIGURED_SERVER_CLIENT_ID" "$CI_MODE" <<'PY'
+import json, sys
+gs_path, pkg, pkg_base, ks_sha1, cfg_id, ci_mode = sys.argv[1:7]
+try:
+    data = json.load(open(gs_path))
+except Exception as e:
+    print(f"error|Invalid JSON: {e}")
+    sys.exit(0)
+clients = data.get("client", [])
+target = None
+for c in clients:
+    p = c.get("client_info", {}).get("android_client_info", {}).get("package_name")
+    if p == pkg:
+        target = c
+        break
+if target is None:
+    for c in clients:
+        p = c.get("client_info", {}).get("android_client_info", {}).get("package_name")
+        if p == pkg_base:
+            target = c
+            break
+if target is None:
+    print(f"warn|No matching Android client for {pkg} in google-services.json")
+    sys.exit(0)
+oauths = target.get("oauth_client", [])
+web_ids = [o.get("client_id", "") for o in oauths if o.get("client_type") == 3 and o.get("client_id")]
+cert_hashes = [o.get("android_info", {}).get("certificate_hash", "").replace(":", "").lower() for o in oauths if o.get("client_type") == 1]
+if not web_ids:
+    print("fail|No Web OAuth client (client_type 3) in google-services.json")
+elif not cfg_id or cfg_id.startswith("changeme_"):
+    print("fail|GOOGLE_SERVER_CLIENT_ID is missing or placeholder in .env (set it inside ENV_PROD / ENV_UAT)")
+elif cfg_id not in web_ids:
+    print("fail|GOOGLE_SERVER_CLIENT_ID does not match any client_type 3 Web client ID in google-services.json")
+elif ks_sha1 and ks_sha1 not in cert_hashes:
+    level = "fail" if ci_mode == "true" else "warn"
+    print(f"{level}|Release keystore SHA-1 ({ks_sha1}) is missing from google-services.json oauth_client")
+else:
+    print("ok|Web OAuth client and SHA-1 verified")
+PY
+)
+        SSO_STATUS="${SSO_CHECK%%|*}"
+        SSO_DETAIL="${SSO_CHECK#*|}"
+        if [ "$SSO_STATUS" = "ok" ]; then
+          add_pass "Android Google Sign-In OAuth" "$SSO_DETAIL"
+        elif [ "$SSO_STATUS" = "fail" ]; then
+          add_fail "Android Google Sign-In OAuth" "$SSO_DETAIL" \
+            "Android Credential Manager Google Sign-In requires GOOGLE_SERVER_CLIENT_ID (Web OAuth client_type 3) and the release keystore SHA-1 registered in Firebase." \
+            "Set GOOGLE_SERVER_CLIENT_ID inside ENV_PROD/ENV_UAT to match client_type 3, register the upload keystore SHA-1 (and Play App Signing SHA-1) in Firebase Console, re-download google-services.json, and update ANDROID_GOOGLE_SERVICES_JSON."
+        else
+          add_warn "Android Google Sign-In OAuth" "$SSO_DETAIL" \
+            "Direct release APKs fail Google Sign-In silently if the upload keystore SHA-1 is not registered in Firebase Console." \
+            "Add both the Upload Keystore SHA-1 and Play App Signing SHA-1 in Firebase Console -> Project Settings -> Your Android App, then re-download google-services.json."
+        fi
+      fi
     else
       add_warn "Android Release Keystore" "Keystore found but password/alias missing in key.properties" \
         "Found keystore file at $RESOLVED_KEYSTORE, but storePassword or keyAlias is not set." \

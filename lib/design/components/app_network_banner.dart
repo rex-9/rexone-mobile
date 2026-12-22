@@ -15,15 +15,14 @@ class AppNetworkBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!Get.isRegistered<NetworkService>()) {
+      return child;
+    }
+    final network = Get.find<NetworkService>();
     return Stack(
       children: [
         child,
         Obx(() {
-          if (!Get.isRegistered<NetworkService>()) {
-            return const SizedBox.shrink();
-          }
-
-          final network = Get.find<NetworkService>();
           final isVisible = network.isBannerVisible.value;
           final isRestored = network.isRestored.value;
           final statusColor = isRestored

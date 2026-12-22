@@ -19,20 +19,19 @@ class HomePage extends GetView<AuthController> {
     return AppPage(
       title: AppLocales.common.home.tr,
       actions: [
-        Obx(() {
-          final count = Get.isRegistered<NotificationController>()
-              ? Get.find<NotificationController>().unreadCount.value
-              : 0;
-          return Stack(
-            clipBehavior: Clip.none,
-            children: [
-              AppButton(
-                type: EButtonType.icon,
-                icon: count > 0 ? Design.icons.bellActive : Design.icons.bell,
-                onPressed: AppRoutes.toNotifications,
-                tooltip: AppLocales.notification.title.tr,
-                color: count > 0 ? context.colors.primary : null,
-              ),
+        if (Get.isRegistered<NotificationController>())
+          Obx(() {
+            final count = Get.find<NotificationController>().unreadCount.value;
+            return Stack(
+              clipBehavior: Clip.none,
+              children: [
+                AppButton(
+                  type: EButtonType.icon,
+                  icon: count > 0 ? Design.icons.bellActive : Design.icons.bell,
+                  onPressed: AppRoutes.toNotifications,
+                  tooltip: AppLocales.notification.title.tr,
+                  color: count > 0 ? context.colors.primary : null,
+                ),
               if (count > 0)
                 Positioned(
                   right: Design.spacing.xs,

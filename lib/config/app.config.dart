@@ -74,7 +74,7 @@ class AppConfig {
   }
 
   static String get googleServerClientId =>
-      _env(AppConstants.googleServerClientIdKey, '');
+      _env(AppConstants.googleServerClientIdKey, '').trim();
 
   static String get oneSignalAppId =>
       _env(AppConstants.oneSignalAppIdKey, '');

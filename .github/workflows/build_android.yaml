@@ -11,6 +11,15 @@ on:
         description: "Target Environment override (uat or prod)"
         required: false
         default: ""
+      keep_releases:
+        description: "Number of latest releases/tags to keep per environment (default: 10)"
+        required: false
+        default: ""
+      prune_only:
+        description: "Only prune old releases/tags without building"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -18,6 +27,7 @@ permissions:
 jobs:
   build_and_deploy:
     name: Build & Deploy Android
+    if: github.event.inputs.prune_only != 'true'
     runs-on: ubuntu-latest
     env:
       PLAY_STORE_JSON_KEY: ${{ secrets.PLAY_STORE_JSON_KEY }}
@@ -190,7 +200,7 @@ jobs:
             fi
             echo "Auto-resolved Play Store versionCode: v${VERSION_NAME} (Build ${BUILD_NUMBER}) [latest uploaded: ${LATEST_REMOTE}]"
           else
-            git fetch --tags --quiet || true
+            git fetch --tags --prune-tags --quiet || true
             MAX_TAG_BUILD=0
             while IFS= read -r tag; do
               suffix="${tag#"$TAG_PREFIX"}"
@@ -290,3 +300,56 @@ jobs:
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  prune_old_releases:
+    name: Prune Old GitHub Releases & Tags
+    needs: [build_and_deploy]
+    if: always() && (needs.build_and_deploy.result == 'success' || needs.build_and_deploy.result == 'skipped')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+
+      - name: Prune Old GitHub Releases & Tags
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEEP_RELEASES_RAW: ${{ github.event.inputs.keep_releases || vars.ANDROID_KEEP_RELEASES || '10' }}
+        run: |
+          if [[ "$KEEP_RELEASES_RAW" =~ ^[0-9]+$ ]] && [ "$KEEP_RELEASES_RAW" -ge 1 ]; then
+            KEEP_RELEASES="$KEEP_RELEASES_RAW"
+          else
+            echo "Invalid KEEP_RELEASES='$KEEP_RELEASES_RAW'; falling back to 10."
+            KEEP_RELEASES=10
+          fi
+          echo "Retaining latest $KEEP_RELEASES release(s)/tag(s) per environment."
+
+          RAW_VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: //' | tr -d '[:space:]')
+          VERSION_NAME=$(echo "$RAW_VERSION" | cut -d'+' -f1)
+
+          git fetch --tags --prune-tags --quiet || true
+
+          prune_prefix() {
+            local tag_prefix="$1"
+            local matching_tags
+            # Sort matching tags descending by numeric build suffix so the highest
+            # build numbers stay intact (preserving monotonic versionCode resolution).
+            matching_tags=$(git tag -l "${tag_prefix}*" | while IFS= read -r tag; do
+              suffix="${tag#"$tag_prefix"}"
+              if [[ "$suffix" =~ ^[0-9]+$ ]]; then
+                printf '%s %s\n' "$suffix" "$tag"
+              fi
+            done | sort -rn | awk '{print $2}')
+
+            local count=0
+            while IFS= read -r tag; do
+              [ -z "$tag" ] && continue
+              count=$((count + 1))
+              if [ "$count" -gt "$KEEP_RELEASES" ]; then
+                echo "Pruning old release/tag: $tag"
+                gh release delete "$tag" --yes --cleanup-tag || git push origin --delete "$tag" || true
+              fi
+            done <<< "$matching_tags"
+          }
+
+          prune_prefix "v${VERSION_NAME}+"
+          prune_prefix "v${VERSION_NAME}-uat+"

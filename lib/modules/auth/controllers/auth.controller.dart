@@ -426,20 +426,50 @@ class AuthController extends GetxController {
 
   // Google Sign In (existing account signs straight in; a new account
   // gets a challenge token and must set a password to finish sign up).
+  bool _isTrueUserGoogleCancel(GoogleSignInException error) {
+    if (error.code != GoogleSignInExceptionCode.canceled) return false;
+    final desc = (error.description ?? '').trim().toLowerCase();
+    if (desc.isEmpty) return true;
+    const errorIndicators = <String>[
+      '[',
+      'reauth',
+      'developer',
+      'blocked',
+      'config',
+      'missing',
+      'failed',
+      'error',
+      'denied',
+      'invalid',
+      'network',
+      'timeout',
+      'unavailable',
+      'play services',
+      'no credential',
+      'sha',
+      'token',
+      'client',
+    ];
+    return !errorIndicators.any(desc.contains);
+  }
+
   Future<void> signInWithGoogle() async {
     if (_isGoogleSigningIn) return;
     _isGoogleSigningIn = true;
     try {
       final signIn = GoogleSignIn.instance;
       if (!_googleInitialized) {
-        await signIn.initialize(serverClientId: AppConfig.googleServerClientId);
+        final serverClientId = AppConfig.googleServerClientId;
+        await signIn.initialize(
+          serverClientId: serverClientId.isEmpty ? null : serverClientId,
+        );
         _googleInitialized = true;
       }
 
       final user = await signIn.authenticate();
       String? googleToken = user.authentication.idToken;
       if (googleToken == null || googleToken.isEmpty) {
-        const scopes = <String>['email'];
+        const scopes = <String>['email', 'profile'];
         final auth = await user.authorizationClient.authorizeScopes(scopes);
         googleToken = auth.accessToken;
       }
@@ -455,7 +485,9 @@ class AuthController extends GetxController {
 
       if (response.success) {
         // New Google account: set a password to complete account creation.
-        if (passwordRequired && challengeToken != null) {
+        if (passwordRequired &&
+            challengeToken != null &&
+            challengeToken.isNotEmpty) {
           googleChallengeToken.value = challengeToken;
           email.value = user.email;
           password.value = '';
@@ -464,23 +496,36 @@ class AuthController extends GetxController {
           signupConfirmPin.clear();
           _analytics.logBeginOnboarding();
           AppRoutes.toSignUpPasswordCreate();
-        } else if (response.data != null && token != null) {
+        } else if (response.data != null &&
+            token != null &&
+            token.isNotEmpty) {
           email.value = user.email;
           _analytics.logSignIn(method: EAuthProvider.google.name);
           // Sync noti user & Request permission after Google signin
           await _handleSuccessfulAuth(user: response.data!, token: token);
+        } else {
+          LogService.reportPlatformError(
+            StateError(
+              'Google sign-in returned incomplete payload '
+              '(passwordRequired=$passwordRequired, hasToken=${token?.isNotEmpty == true})',
+            ),
+            StackTrace.current,
+          );
+          AppSnackbar.error(AppLocales.auth.initial.googleFailure.tr);
         }
       } else {
         AppSnackbar.error(response.error ?? response.message);
       }
     } on GoogleSignInException catch (e, stk) {
-      if (e.code == GoogleSignInExceptionCode.canceled) return;
+      if (_isTrueUserGoogleCancel(e)) return;
+      LogService.reportPlatformError(e, stk);
       AppSnackbar.error(
         AppLocales.auth.initial.googleFailure.tr,
         e: e,
         stk: stk,
       );
     } catch (e, stk) {
+      LogService.reportPlatformError(e, stk);
       AppSnackbar.error(
         AppLocales.auth.initial.googleFailure.tr,
         e: e,
@@ -531,6 +576,7 @@ class AuthController extends GetxController {
         }
       }
     } catch (e, stk) {
+      LogService.reportPlatformError(e, stk);
       AppSnackbar.error(
         AppLocales.auth.initial.googleFailure.tr,
         e: e,
@@ -706,8 +752,12 @@ class AuthController extends GetxController {
     // 1. Store session + sync user
     _storeSession(user: user, token: token);
 
-    // 2. Request push permission (non-blocking)
-    unawaited(_pushNotificationService.requestPermission());
+    // 2. Request push permission then re-sync external_id (non-blocking)
+    unawaited(
+      _pushNotificationService.requestPermission().then(
+        (_) => _pushNotificationService.syncUser(user),
+      ),
+    );
 
     // 3. Navigate to continue route or fallback to home
     AppRoutes.navigateContinueURL(_storage);

@@ -24,27 +24,23 @@ class AppMiniPlayerHost extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hasPlayer = Get.isRegistered<AudioPlayerService>();
     return Column(
       children: [
         Expanded(child: child ?? const SizedBox.shrink()),
-        Obx(() {
-          if (!Get.isRegistered<AudioPlayerService>()) {
-            return const SizedBox.shrink();
-          }
-          final player = Get.find<AudioPlayerService>();
-          final route = player.navRoute.value.isEmpty
-              ? Get.currentRoute
-              : player.navRoute.value;
-          if (!player.hasSession.value ||
-              player.isFullPlayerOpen.value ||
-              _hiddenRoutes.contains(route)) {
-            return const SizedBox.shrink();
-          }
-          return const SafeArea(
-            top: false,
-            child: MiniPlayer(),
-          );
-        }),
+        if (hasPlayer)
+          Obx(() {
+            final player = Get.find<AudioPlayerService>();
+            final route = player.navRoute.value.isEmpty
+                ? Get.currentRoute
+                : player.navRoute.value;
+            final hasSession = player.hasSession.value;
+            final isFullOpen = player.isFullPlayerOpen.value;
+            if (!hasSession || isFullOpen || _hiddenRoutes.contains(route)) {
+              return const SizedBox.shrink();
+            }
+            return const SafeArea(top: false, child: MiniPlayer());
+          }),
       ],
     );
   }
