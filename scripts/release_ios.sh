@@ -124,17 +124,22 @@ else
   HEAD_TAG_NAME=""
   if command -v git >/dev/null 2>&1 && git rev-parse --git-dir >/dev/null 2>&1; then
     GIT_TERMINAL_PROMPT=0 git fetch --tags --quiet 2>/dev/null || true
-    while IFS= read -r tag; do
-      [ -z "$tag" ] && continue
-      suffix="${tag#"$TAG_PREFIX"}"
-      if [[ "$suffix" =~ ^[0-9]+$ ]]; then
-        tag_num=$((10#$suffix))
-        if [ "$tag_num" -gt "$HEAD_TAG_BUILD" ]; then
-          HEAD_TAG_BUILD="$tag_num"
-          HEAD_TAG_NAME="$tag"
+    HEAD_TAGS="$(git tag --points-at HEAD "${TAG_PREFIX}*" 2>/dev/null || true)"
+    if [ -n "$HEAD_TAGS" ]; then
+      while IFS= read -r tag; do
+        [ -z "$tag" ] && continue
+        suffix="${tag#"$TAG_PREFIX"}"
+        if [[ "$suffix" =~ ^[0-9]+$ ]]; then
+          tag_num=$((10#$suffix))
+          if [ "$tag_num" -gt "$HEAD_TAG_BUILD" ]; then
+            HEAD_TAG_BUILD="$tag_num"
+            HEAD_TAG_NAME="$tag"
+          fi
         fi
-      fi
-    done < <(git tag --points-at HEAD "${TAG_PREFIX}*" 2>/dev/null || true)
+      done <<EOF
+$HEAD_TAGS
+EOF
+    fi
   fi
 
   if [ "$HEAD_TAG_BUILD" -gt "$TARGET_CANDIDATE" ]; then
