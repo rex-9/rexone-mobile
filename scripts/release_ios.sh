@@ -58,7 +58,7 @@ while [[ $# -gt 0 ]]; do
       echo "  --build-only          Compile IPA and prepare release artifact without uploading"
       echo "  --validate-only       Validate IPA with App Store Connect without uploading"
       echo "  --skip-preflight      Bypass fast-fail preflight readiness checks"
-      echo "  --build-number <num>  Override build number (e.g. 15)"
+      echo "  --build-number <num>  Override build number (auto-syncs pubspec, HEAD tag & ASC when omitted)"
       exit 0
       ;;
     *)
@@ -67,9 +67,24 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-APP_SLUG="rexone"
-PACKAGE_BASE="com.rex9.rexone"
-DEFAULT_APP_BASE="RexOne"
+APP_NAME=$(grep '^name:' "$ROOT_DIR/pubspec.yaml" 2>/dev/null | awk '{print $2}' | tr -d '[:space:]' || true)
+APP_SLUG=$(grep -E "defaultAppSlug[[:space:]]*=" "$ROOT_DIR/lib/config/app.config.dart" 2>/dev/null \
+  | head -n 1 | sed -E "s/.*['\"]([^'\"]+)['\"].*/\1/" | tr -d '[:space:]' || true)
+if [ -z "$APP_SLUG" ]; then
+  APP_SLUG="${APP_NAME%_mobile}"
+  APP_SLUG="${APP_SLUG%-mobile}"
+fi
+
+DEFAULT_APP_BASE=$(grep -E "defaultAppName[[:space:]]*=" "$ROOT_DIR/lib/config/app.config.dart" 2>/dev/null \
+  | head -n 1 | sed -E "s/.*['\"]([^'\"]+)['\"].*/\1/" || true)
+if [ -z "$DEFAULT_APP_BASE" ]; then
+  DEFAULT_APP_BASE=$(grep '^description:' "$ROOT_DIR/pubspec.yaml" 2>/dev/null \
+    | sed 's/^description:[[:space:]]*//' | cut -d'#' -f1 | xargs || true)
+fi
+[ -z "$DEFAULT_APP_BASE" ] && DEFAULT_APP_BASE="${APP_SLUG}"
+
+PACKAGE_BASE=$(grep -E 'namespace[[:space:]]*=' "$ROOT_DIR/android/app/build.gradle.kts" 2>/dev/null \
+  | head -n 1 | sed -E 's/.*namespace[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/' | tr -d '[:space:]' || true)
 
 APP_DISPLAY_NAME="$DEFAULT_APP_BASE"
 PACKAGE_NAME="$PACKAGE_BASE"
@@ -86,13 +101,47 @@ echo "🎯 Target Environment: $TARGET_ENV"
 echo "📦 Build Only:         $BUILD_ONLY"
 echo "🔍 Validate Only:      $VALIDATE_ONLY"
 
-# 1. Read app version from pubspec.yaml
+# 1. Read app version from pubspec.yaml and sync with any Android CI tag on HEAD
 RAW_VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: //' | tr -d '[:space:]')
 VERSION_NAME=$(echo "$RAW_VERSION" | cut -d'+' -f1)
-BUILD_NUMBER=$(echo "$RAW_VERSION" | cut -d'+' -f2)
+BASE_BUILD=$(echo "$RAW_VERSION" | cut -d'+' -f2)
+if ! [[ "$BASE_BUILD" =~ ^[0-9]+$ ]] || [ "$BASE_BUILD" -lt 1 ]; then
+  BASE_BUILD=1
+fi
+
+if [ "$TARGET_ENV" = "uat" ]; then
+  TAG_PREFIX="v${VERSION_NAME}-uat+"
+else
+  TAG_PREFIX="v${VERSION_NAME}+"
+fi
+
+TARGET_CANDIDATE="$BASE_BUILD"
 if [ -n "$BUILD_NUMBER_OVERRIDE" ]; then
   BUILD_NUMBER="$BUILD_NUMBER_OVERRIDE"
   echo "🔢 Build Number Override: $BUILD_NUMBER"
+else
+  HEAD_TAG_BUILD=0
+  HEAD_TAG_NAME=""
+  if command -v git >/dev/null 2>&1 && git rev-parse --git-dir >/dev/null 2>&1; then
+    GIT_TERMINAL_PROMPT=0 git fetch --tags --quiet 2>/dev/null || true
+    while IFS= read -r tag; do
+      [ -z "$tag" ] && continue
+      suffix="${tag#"$TAG_PREFIX"}"
+      if [[ "$suffix" =~ ^[0-9]+$ ]]; then
+        tag_num=$((10#$suffix))
+        if [ "$tag_num" -gt "$HEAD_TAG_BUILD" ]; then
+          HEAD_TAG_BUILD="$tag_num"
+          HEAD_TAG_NAME="$tag"
+        fi
+      fi
+    done < <(git tag --points-at HEAD "${TAG_PREFIX}*" 2>/dev/null || true)
+  fi
+
+  if [ "$HEAD_TAG_BUILD" -gt "$TARGET_CANDIDATE" ]; then
+    TARGET_CANDIDATE="$HEAD_TAG_BUILD"
+    echo "🔗 Synced candidate build from Android HEAD tag (${HEAD_TAG_NAME}): Build ${TARGET_CANDIDATE} [pubspec: ${BASE_BUILD}]"
+  fi
+  BUILD_NUMBER="$TARGET_CANDIDATE"
 fi
 
 echo "🏷️ App Version:        v${VERSION_NAME} (Build ${BUILD_NUMBER})"
@@ -189,98 +238,29 @@ EOF
   ACTIVE_KEY_FILE="$KEY_FILE"
   [ -f "$ACTIVE_KEY_FILE" ] || ACTIVE_KEY_FILE="$ALT_KEY_FILE"
 
-  resolve_next_appstore_build_number() {
-    python3 - "$1" "$2" "$3" "$4" "$5" "$6" <<'PY'
-import base64
-import json
-import subprocess
-import sys
-import time
-import urllib.parse
-import urllib.request
-
-key_path, key_id, issuer_id, bundle_id, version_name, local_build_str = sys.argv[1:7]
-local_build = int(local_build_str) if local_build_str.isdigit() else 1
-
-def b64u(data: bytes) -> str:
-    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
-
-def der_sig_to_raw(der: bytes) -> bytes:
-    if len(der) < 8 or der[0] != 0x30:
-        raise ValueError("Invalid DER signature")
-    idx = 2 if der[1] < 0x80 else 2 + (der[1] & 0x7F)
-    if der[idx] != 0x02:
-        raise ValueError("Invalid DER integer for r")
-    r_len = der[idx + 1]
-    r_start = idx + 2
-    r_bytes = der[r_start:r_start + r_len].lstrip(b"\x00")
-    s_idx = r_start + r_len
-    if der[s_idx] != 0x02:
-        raise ValueError("Invalid DER integer for s")
-    s_len = der[s_idx + 1]
-    s_start = s_idx + 2
-    s_bytes = der[s_start:s_start + s_len].lstrip(b"\x00")
-    return r_bytes.rjust(32, b"\x00")[-32:] + s_bytes.rjust(32, b"\x00")[-32:]
-
-now = int(time.time())
-header = b64u(json.dumps({"alg": "ES256", "kid": key_id, "typ": "JWT"}, separators=(",", ":")).encode())
-payload = b64u(json.dumps({"iss": issuer_id, "iat": now, "exp": now + 300, "aud": "appstoreconnect-v1"}, separators=(",", ":")).encode())
-signing_input = f"{header}.{payload}".encode("ascii")
-sig_der = subprocess.run(
-    ["openssl", "dgst", "-sha256", "-sign", key_path],
-    input=signing_input,
-    capture_output=True,
-    check=True,
-).stdout
-jwt_token = f"{header}.{payload}.{b64u(der_sig_to_raw(sig_der))}"
-
-def asc_get(url: str) -> dict:
-    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {jwt_token}"})
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        return json.loads(resp.read().decode("utf-8"))
-
-app_query = urllib.parse.urlencode({"filter[bundleId]": bundle_id, "fields[apps]": "bundleId"})
-apps = asc_get(f"https://api.appstoreconnect.apple.com/v1/apps?{app_query}").get("data", [])
-if not apps:
-    print(f"{local_build} 0")
-    sys.exit(0)
-
-app_id = apps[0]["id"]
-builds_query = urllib.parse.urlencode({
-    "filter[app]": app_id,
-    "filter[preReleaseVersion.version]": version_name,
-    "fields[builds]": "version",
-    "limit": "200",
-})
-next_url = f"https://api.appstoreconnect.apple.com/v1/builds?{builds_query}"
-numeric_versions = []
-pages = 0
-while next_url and pages < 5:
-    data = asc_get(next_url)
-    for item in data.get("data", []):
-        ver = str(item.get("attributes", {}).get("version", "")).strip()
-        if ver.isdigit():
-            numeric_versions.append(int(ver))
-    next_url = data.get("links", {}).get("next")
-    pages += 1
-
-if not numeric_versions:
-    print(f"{local_build} 0")
-else:
-    latest = max(numeric_versions)
-    print(f"{max(latest + 1, local_build)} {latest}")
-PY
-  }
-
   if [ -z "$BUILD_NUMBER_OVERRIDE" ]; then
-    if ASC_RESULT=$(resolve_next_appstore_build_number "$ACTIVE_KEY_FILE" "$APP_STORE_KEY_ID" "$APP_STORE_ISSUER_ID" "$PACKAGE_NAME" "$VERSION_NAME" "$BUILD_NUMBER" 2>/dev/null); then
-      RESOLVED_BUILD=$(echo "$ASC_RESULT" | awk '{print $1}')
-      LATEST_REMOTE=$(echo "$ASC_RESULT" | awk '{print $2}')
-      if [ -n "$RESOLVED_BUILD" ] && [ "$RESOLVED_BUILD" != "$BUILD_NUMBER" ]; then
-        BUILD_NUMBER="$RESOLVED_BUILD"
-        echo "🔢 Auto-resolved next App Store Connect build number: v${VERSION_NAME} (Build ${BUILD_NUMBER}) [latest uploaded: ${LATEST_REMOTE}]"
-      elif [ "${LATEST_REMOTE:-0}" -gt 0 ] 2>/dev/null; then
+    echo "🔍 Querying App Store Connect for next available build number for v${VERSION_NAME}..."
+    ASC_RC=0
+    NEXT_ASC_CODE=$(python3 "$SCRIPT_DIR/query_app_store_build.py" \
+      --key-path "$ACTIVE_KEY_FILE" \
+      --key-id "$APP_STORE_KEY_ID" \
+      --issuer-id "$APP_STORE_ISSUER_ID" \
+      --bundle-id "$PACKAGE_NAME" \
+      --next-for-version "$VERSION_NAME" 2>/dev/null) || ASC_RC=$?
+
+    if [ "$ASC_RC" -eq 0 ] && [[ "$NEXT_ASC_CODE" =~ ^[0-9]+$ ]] && [ "$NEXT_ASC_CODE" -ge 1 ]; then
+      LATEST_REMOTE=$((10#$NEXT_ASC_CODE - 1))
+      if [ "$NEXT_ASC_CODE" -gt "$TARGET_CANDIDATE" ]; then
+        BUILD_NUMBER="$NEXT_ASC_CODE"
+        echo "🔢 Auto-resolved next App Store Connect build number: v${VERSION_NAME} (Build ${BUILD_NUMBER}) [candidate: ${TARGET_CANDIDATE}, latest uploaded: ${LATEST_REMOTE}]"
+        echo "⚠️ Warning: Target build (${TARGET_CANDIDATE}) is behind App Store Connect (${NEXT_ASC_CODE})."
+        echo "💡 Run './scripts/update_app_version.sh --build' (or './scripts/update_app_version.sh <next_version>') to keep Android and iOS build numbers synced in pubspec.yaml."
+      elif [ "$LATEST_REMOTE" -gt 0 ]; then
+        BUILD_NUMBER="$TARGET_CANDIDATE"
         echo "🔢 Build number v${VERSION_NAME} (Build ${BUILD_NUMBER}) is ahead of latest uploaded (${LATEST_REMOTE})."
+      else
+        BUILD_NUMBER="$TARGET_CANDIDATE"
+        echo "🔢 No prior App Store Connect builds found for v${VERSION_NAME}; using Build ${BUILD_NUMBER}."
       fi
     else
       echo "⚠️ Could not query App Store Connect for latest build number; using Build ${BUILD_NUMBER}."

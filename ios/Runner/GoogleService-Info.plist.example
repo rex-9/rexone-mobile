@@ -9,7 +9,7 @@
 	<key>PLIST_VERSION</key>
 	<string>1</string>
 	<key>BUNDLE_ID</key>
-	<string>com.rex9.rexone</string>
+	<string>com.example.app</string>
 	<key>PROJECT_ID</key>
 	<string>YOUR_PROJECT_ID</string>
 	<key>STORAGE_BUCKET</key>

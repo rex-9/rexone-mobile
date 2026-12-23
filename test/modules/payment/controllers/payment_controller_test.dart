@@ -1,9 +1,13 @@
 // test/modules/payment/controllers/payment_controller_test.dart
+import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
+import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:rexone_mobile/constants/constants.dart';
 import 'package:rexone_mobile/models/models.dart';
 import 'package:rexone_mobile/modules/payment/payment.dart';
+import 'package:rexone_mobile/modules/setting/setting.dart';
+import 'package:rexone_mobile/services/storage.service.dart';
 import '../../../mocks/test_services.dart';
 
 void main() {
@@ -20,6 +24,7 @@ void main() {
   });
 
   tearDown(() {
+    PaymentConfig.platformOverride = null;
     Get.reset();
   });
 
@@ -370,6 +375,263 @@ void main() {
       );
 
       expect(closedBrowser, isFalse);
+    });
+
+    test('startCheckout guards against concurrent double-taps and resets state on completion and error', () async {
+      final gate = Completer<void>();
+      fakePayment.createCheckoutCompleter = gate;
+      controller.launchCheckoutUrl = (uri) async => true;
+
+      final first = controller.startCheckout('prod_1');
+      expect(controller.isStartingCheckout.value, isTrue);
+
+      final second = controller.startCheckout('prod_1');
+      await second;
+      expect(fakePayment.createCheckoutCalls, equals(1));
+
+      gate.complete();
+      await first;
+      expect(controller.isStartingCheckout.value, isFalse);
+      expect(fakePayment.createCheckoutCalls, equals(1));
+
+      // Verify state resets cleanly even when createCheckout throws.
+      fakePayment.createCheckoutCompleter = null;
+      fakePayment.createCheckoutError = Exception('network timeout');
+      await controller.startCheckout('prod_1');
+      expect(controller.isStartingCheckout.value, isFalse);
+      expect(fakePayment.createCheckoutCalls, equals(2));
+    });
+
+    test('cancelSubscription and resumeSubscription deduplicate concurrent taps per subscription ID', () async {
+      final cancelGate = Completer<void>();
+      fakePayment.cancelSubscriptionCompleter = cancelGate;
+
+      final cancel1 = controller.cancelSubscription('sub_1');
+      expect(controller.isMutatingSubscription('sub_1'), isTrue);
+
+      // Duplicate tap on same subscription ID is ignored while in flight.
+      await controller.cancelSubscription('sub_1');
+      expect(fakePayment.cancelSubscriptionCalls, equals(1));
+
+      // Distinct subscription ID is not blocked.
+      final cancel2 = controller.cancelSubscription('sub_2');
+      expect(fakePayment.cancelSubscriptionCalls, equals(2));
+
+      cancelGate.complete();
+      await Future.wait([cancel1, cancel2]);
+      expect(controller.mutatingSubscriptionIds, isEmpty);
+
+      final resumeGate = Completer<void>();
+      fakePayment.resumeSubscriptionCompleter = resumeGate;
+
+      final resume1 = controller.resumeSubscription('sub_1');
+      expect(controller.isMutatingSubscription('sub_1'), isTrue);
+      await controller.resumeSubscription('sub_1');
+      expect(fakePayment.resumeSubscriptionCalls, equals(1));
+
+      fakePayment.resumeSubscriptionError = Exception('temporary error');
+      resumeGate.complete();
+      await resume1;
+      expect(controller.mutatingSubscriptionIds, isEmpty);
+    });
+  });
+
+  group('PaymentController - Platform Provider Filtering & Store Catalog', () {
+    late SettingController settings;
+
+    setUp(() {
+      Get.put<StorageService>(FakeStorageService());
+      settings = Get.put(SettingController());
+    });
+
+    test('passes provider=app_store strictly on iOS when IAP is enabled and stripe when disabled', () async {
+      PaymentConfig.platformOverride = PaymentPlatform.ios;
+      settings.applyPublicSettings({
+        PaymentKeys.iapIosEnabled: true,
+        PaymentKeys.iapAndroidEnabled: false,
+      });
+
+      expect(PaymentConfig.isPlatformIapOnly, isTrue);
+      expect(controller.isStrictlyInAppOnly, isTrue);
+      await controller.refreshList();
+      expect(fakePayment.lastGetProductsProvider, equals(PaymentProviders.appStore));
+
+      settings.applyPublicSettings({
+        PaymentKeys.iapIosEnabled: false,
+      });
+      expect(PaymentConfig.isPlatformIapOnly, isFalse);
+      expect(controller.isStrictlyInAppOnly, isFalse);
+      await controller.refreshList();
+      expect(fakePayment.lastGetProductsProvider, equals(PaymentProviders.stripe));
+    });
+
+    test('passes provider=google_play strictly on Android when IAP is enabled and stripe when disabled', () async {
+      PaymentConfig.platformOverride = PaymentPlatform.android;
+      settings.applyPublicSettings({
+        PaymentKeys.iapIosEnabled: false,
+        PaymentKeys.iapAndroidEnabled: true,
+      });
+
+      expect(PaymentConfig.isPlatformIapOnly, isTrue);
+      expect(controller.isStrictlyInAppOnly, isTrue);
+      await controller.refreshList();
+      expect(fakePayment.lastGetProductsProvider, equals(PaymentProviders.googlePlay));
+
+      settings.applyPublicSettings({
+        PaymentKeys.iapAndroidEnabled: false,
+      });
+      expect(PaymentConfig.isPlatformIapOnly, isFalse);
+      expect(controller.isStrictlyInAppOnly, isFalse);
+      await controller.refreshList();
+      expect(fakePayment.lastGetProductsProvider, equals(PaymentProviders.stripe));
+    });
+
+    test('isPlatformIapOnly is false on non-mobile platforms even when mobile IAP flags are enabled', () {
+      PaymentConfig.platformOverride = PaymentPlatform.other;
+      settings.applyPublicSettings({
+        PaymentKeys.iapIosEnabled: true,
+        PaymentKeys.iapAndroidEnabled: true,
+      });
+
+      expect(PaymentConfig.isPlatformIapOnly, isFalse);
+      expect(controller.activeProviderFilter, equals(PaymentProviders.stripe));
+    });
+
+    test('renders live store price and hides unconfigured SKUs in strictly IAP-only mode', () async {
+      PaymentConfig.platformOverride = PaymentPlatform.ios;
+      settings.applyPublicSettings({
+        PaymentKeys.iapIosEnabled: true,
+      });
+
+      final configured = ProductModel(
+        id: 'prod_valid',
+        name: 'Pro Monthly',
+        description: 'Configured on App Store',
+        price: 'USD 9.99',
+        unitAmount: 999,
+        currency: 'usd',
+        interval: 'month',
+        periodLabel: 'monthly',
+        recurring: true,
+        active: true,
+        appStoreProductId: 'com.rex9.rexone.pro_monthly',
+      );
+      final missing = ProductModel(
+        id: 'prod_missing',
+        name: 'Draft Tier',
+        description: 'Unconfigured SKU',
+        price: 'USD 19.99',
+        unitAmount: 1999,
+        currency: 'usd',
+        interval: 'month',
+        periodLabel: 'monthly',
+        recurring: true,
+        active: true,
+        appStoreProductId: 'com.rex9.rexone.unconfigured',
+      );
+
+      controller.products.assignAll([configured, missing]);
+      controller.storeProductDetails.assignAll({
+        'com.rex9.rexone.pro_monthly': ProductDetails(
+          id: 'com.rex9.rexone.pro_monthly',
+          title: 'Pro Monthly',
+          description: 'Configured on App Store',
+          price: 'MMK 29,900',
+          rawPrice: 29900,
+          currencyCode: 'MMK',
+        ),
+      });
+      controller.storeCatalogLoaded.value = true;
+
+      expect(controller.displayPriceFor(configured), equals('MMK 29,900'));
+      expect(controller.displayPriceFor(missing), equals(r'$19.99'));
+      expect(controller.visibleProducts.map((p) => p.id), equals(['prod_valid']));
+    });
+
+    test('openStoreSubscriptionManagement launches Apple and Google Play subscription URLs', () async {
+      final launched = <String>[];
+      controller.launchExternalUrl = (uri) async {
+        launched.add(uri.toString());
+        return true;
+      };
+
+      final appleSub = SubscriptionModel.fromJson({
+        'id': 'sub_apple',
+        'product_id': 'prod_1',
+        'status': 'active',
+        'provider': PaymentProviders.appStore,
+      });
+      final playSub = SubscriptionModel.fromJson({
+        'id': 'sub_play',
+        'product_id': 'prod_1',
+        'status': 'active',
+        'provider': PaymentProviders.googlePlay,
+      });
+
+      await controller.openStoreSubscriptionManagement(appleSub);
+      await controller.openStoreSubscriptionManagement(playSub);
+
+      expect(
+        launched,
+        equals([
+          PaymentConfig.appleSubscriptionsUrl,
+          PaymentConfig.googlePlaySubscriptionsUrl,
+        ]),
+      );
+    });
+
+    test('tracks account-wide Web Stripe subscription across providers and product IDs', () {
+      final webStripeSub = SubscriptionModel(
+        id: 'sub_web_stripe_1',
+        status: SubscriptionStatuses.active,
+        productId: 'prod_web_only',
+        provider: PaymentProviders.stripe,
+        currency: 'usd',
+        unitAmount: 1999,
+        quantity: 1,
+        interval: 'month',
+        intervalCount: 1,
+        active: true,
+        canceled: false,
+        scheduledForCancellation: false,
+        productName: 'Pro Web Plan',
+      );
+      final iosRecurringSku = ProductModel(
+        id: 'prod_ios_monthly',
+        name: 'Pro iOS Monthly',
+        description: 'App Store monthly plan',
+        price: 'USD 19.99',
+        unitAmount: 1999,
+        currency: 'usd',
+        interval: 'month',
+        periodLabel: 'monthly',
+        recurring: true,
+        active: true,
+        appStoreProductId: 'com.rex9.rexone.pro_monthly',
+      );
+      final consumablePack = ProductModel(
+        id: 'prod_pack_1',
+        name: 'Extra Pack',
+        description: 'Consumable add-on',
+        price: 'USD 4.99',
+        unitAmount: 499,
+        currency: 'usd',
+        periodLabel: 'one-time',
+        recurring: false,
+        consumable: true,
+        active: true,
+        appStoreProductId: 'com.rex9.rexone.extra_pack',
+      );
+
+      controller.products.assignAll([iosRecurringSku, consumablePack]);
+      controller.subscriptions.assignAll([webStripeSub]);
+
+      expect(controller.activeAccountSubscription?.id, equals('sub_web_stripe_1'));
+      expect(controller.currentAccountSubscription?.id, equals('sub_web_stripe_1'));
+      expect(controller.hasActiveAccountSubscription, isTrue);
+      expect(controller.isSubscribedOnAnotherProduct(iosRecurringSku), isTrue);
+      expect(controller.isSubscribedOnAnotherProduct(consumablePack), isFalse);
+      expect(controller.hasActiveSubscriptionOutsideCatalog, isTrue);
     });
   });
 }

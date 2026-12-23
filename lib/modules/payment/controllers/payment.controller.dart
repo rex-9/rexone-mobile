@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
+import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:rexone_mobile/constants/constants.dart';
 import 'package:rexone_mobile/design/design.dart';
@@ -10,6 +11,7 @@ import 'package:rexone_mobile/services/analytics.service.dart';
 import 'package:rexone_mobile/controllers/pagy.mixin.dart';
 import 'package:rexone_mobile/models/models.dart';
 import 'package:rexone_mobile/modules/auth/auth.dart';
+import 'package:rexone_mobile/modules/setting/setting.dart';
 import '../payment.dart';
 
 class PaymentController extends GetxController
@@ -25,6 +27,9 @@ class PaymentController extends GetxController
   Future<bool> Function(Uri url)? launchCheckoutUrl;
 
   @visibleForTesting
+  Future<bool> Function(Uri url)? launchExternalUrl;
+
+  @visibleForTesting
   Future<void> Function()? closeCheckoutBrowser;
 
   /// Aliases [items] from [PagyControllerMixin] for full backward compatibility.
@@ -32,6 +37,63 @@ class PaymentController extends GetxController
   final RxList<SubscriptionModel> subscriptions = <SubscriptionModel>[].obs;
   final RxList<PurchaseModel> purchases = <PurchaseModel>[].obs;
   final RxList<AccessModel> accesses = <AccessModel>[].obs;
+  final RxMap<String, ProductDetails> storeProductDetails =
+      <String, ProductDetails>{}.obs;
+  final RxBool storeCatalogLoaded = false.obs;
+  final RxBool isStartingCheckout = false.obs;
+  final RxSet<String> mutatingSubscriptionIds = <String>{}.obs;
+
+  /// Provider filter sent to `GET /v1/payment/products?provider=...` based on
+  /// device platform and Core public runtime IAP flags.
+  String get activeProviderFilter {
+    if (PaymentConfig.isIos && PaymentConfig.iapIosEnabled) {
+      return PaymentProviders.appStore;
+    }
+    if (PaymentConfig.isAndroid && PaymentConfig.iapAndroidEnabled) {
+      return PaymentProviders.googlePlay;
+    }
+    return PaymentProviders.stripe;
+  }
+
+  /// Whether this device currently operates in strictly native IAP-only mode.
+  bool get isStrictlyInAppOnly => PaymentConfig.isPlatformIapOnly;
+
+  /// Products visible on [PaymentPage]. When operating strictly IAP-only and
+  /// StoreKit / Play Billing returned a valid catalog, unconfigured paid SKUs
+  /// are filtered out so users never hit dead-end purchase buttons.
+  List<ProductModel> get visibleProducts {
+    if (!isStrictlyInAppOnly || !storeCatalogLoaded.value) {
+      return products.toList();
+    }
+    return products.where((product) {
+      if (product.isFree) return true;
+      final sku = product.storeId;
+      if (sku == null || sku.isEmpty) return false;
+      return storeProductDetails.containsKey(sku);
+    }).toList();
+  }
+
+  ProductDetails? getStoreProductDetails(ProductModel product) {
+    if (!PaymentConfig.enableInAppPurchases) return null;
+    final sku = product.storeId;
+    if (sku == null || sku.isEmpty) return null;
+    return storeProductDetails[sku];
+  }
+
+  /// Localized native store price when available; falls back to formatted catalog price.
+  String displayPriceFor(ProductModel product) {
+    if (product.isFree) return product.formattedPrice;
+    final details = getStoreProductDetails(product);
+    if (details != null && details.price.trim().isNotEmpty) {
+      return details.price;
+    }
+    return product.formattedPrice;
+  }
+
+  bool get isRestoringPurchases => _iap?.isRestoring.value ?? false;
+  bool get isPurchasingInApp => _iap?.isPurchasing.value ?? false;
+  bool isMutatingSubscription(String subscriptionId) =>
+      mutatingSubscriptionIds.contains(subscriptionId);
 
   // Filter Chip Constants
   static const filterAll = 'all';
@@ -165,11 +227,13 @@ class PaymentController extends GetxController
     Map<String, dynamic>? filters,
   }) async {
     final recurring = filters?[PaymentKeys.recurring] as bool?;
+    final provider = activeProviderFilter;
     var res = await _payment.getProducts(
       page: page,
       limit: limit,
       search: search,
       recurring: recurring,
+      provider: provider,
       showLoading: false,
     );
 
@@ -183,6 +247,7 @@ class PaymentController extends GetxController
         limit: limit,
         search: search,
         recurring: recurring,
+        provider: provider,
         showLoading: false,
       );
     }
@@ -200,13 +265,59 @@ class PaymentController extends GetxController
           );
         }
       }
+      await syncStoreProductDetails(res.records, replace: page == 1);
     }
 
     return res;
   }
 
+  Future<void> syncStoreProductDetails(
+    List<ProductModel> loadedProducts, {
+    bool replace = false,
+  }) async {
+    if (!PaymentConfig.enableInAppPurchases || _iap == null) {
+      if (replace) {
+        storeProductDetails.clear();
+        storeCatalogLoaded.value = false;
+      }
+      return;
+    }
+
+    final skus = loadedProducts
+        .map((product) => product.storeId)
+        .whereType<String>()
+        .where((sku) => sku.isNotEmpty)
+        .toSet();
+
+    if (skus.isEmpty) {
+      if (replace) {
+        storeProductDetails.clear();
+        storeCatalogLoaded.value = false;
+      }
+      return;
+    }
+
+    final details = await _iap!.queryStoreProducts(skus);
+    if (details == null) {
+      if (replace) {
+        storeCatalogLoaded.value = false;
+      }
+      return;
+    }
+
+    if (replace) {
+      storeProductDetails.assignAll(details);
+    } else {
+      storeProductDetails.addAll(details);
+    }
+    storeCatalogLoaded.value = storeProductDetails.isNotEmpty;
+  }
+
   Future<void> fetchData() async {
     try {
+      if (Get.isRegistered<SettingController>()) {
+        await Get.find<SettingController>().refreshPublicSettings();
+      }
       await Future.wait([
         refreshList(),
         _payment.getSubscriptions(showLoading: false).then((res) {
@@ -240,12 +351,12 @@ class PaymentController extends GetxController
       ? Get.find<InAppPurchaseService>()
       : null;
 
-  Future<bool> buyWithInApp(ProductModel product, {String? couponCode}) async {
+  Future<bool> buyWithInApp(ProductModel product) async {
     if (_iap == null) {
       AppSnackbar.error(AppLocales.payment.iap.serviceUnavailable.tr);
       return false;
     }
-    return await _iap!.buyProduct(product, couponCode: couponCode);
+    return await _iap!.buyProduct(product);
   }
 
   Future<void> restorePurchases() async {
@@ -254,6 +365,24 @@ class PaymentController extends GetxController
       return;
     }
     await _iap!.restorePurchases();
+  }
+
+  Future<bool> openStoreSubscriptionManagement(
+    SubscriptionModel subscription,
+  ) async {
+    final targetUrl = subscription.isAppStore
+        ? PaymentConfig.appleSubscriptionsUrl
+        : PaymentConfig.googlePlaySubscriptionsUrl;
+    final uri = Uri.parse(targetUrl);
+    try {
+      final launcher = launchExternalUrl;
+      if (launcher != null) {
+        return await launcher(uri);
+      }
+      return await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> _closeBrowserSafely() async {
@@ -334,6 +463,8 @@ class PaymentController extends GetxController
   }
 
   Future<void> startCheckout(String productId, {String? couponCode}) async {
+    if (isStartingCheckout.value) return;
+    isStartingCheckout.value = true;
     try {
       final effectiveCode = couponCode ?? appliedCoupon.value?.code;
 
@@ -382,10 +513,13 @@ class PaymentController extends GetxController
       AppSnackbar.error(
         AppLocales.payment.checkoutFailed.trParams({'error': e.toString()}),
       );
+    } finally {
+      isStartingCheckout.value = false;
     }
   }
 
   Future<bool> applyCoupon(String code, String productId) async {
+    if (isValidatingCoupon.value) return false;
     if (couponCooldownSecondsLeft.value > 0) return false;
 
     final cleanCode = code.trim().toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
@@ -403,7 +537,6 @@ class PaymentController extends GetxController
 
     try {
       final res = await _payment.validateCoupon(cleanCode, productId);
-      isValidatingCoupon.value = false;
 
       if (res.success && res.data != null && res.data!.valid) {
         appliedCoupon.value = res.data;
@@ -420,12 +553,13 @@ class PaymentController extends GetxController
         return false;
       }
     } catch (e) {
-      isValidatingCoupon.value = false;
       appliedCoupon.value = null;
       couponError.value = AppLocales.payment.couponValidationFailed.trParams({
         'error': e.toString(),
       });
       return false;
+    } finally {
+      isValidatingCoupon.value = false;
     }
   }
 
@@ -453,6 +587,10 @@ class PaymentController extends GetxController
   }
 
   Future<void> cancelSubscription(String subscriptionId) async {
+    if (subscriptionId.isEmpty ||
+        !mutatingSubscriptionIds.add(subscriptionId)) {
+      return;
+    }
     try {
       final res = await _payment.cancelSubscription(subscriptionId);
       if (res.success) {
@@ -463,10 +601,16 @@ class PaymentController extends GetxController
       }
     } catch (e) {
       AppSnackbar.error(AppLocales.payment.cancelFailed.tr);
+    } finally {
+      mutatingSubscriptionIds.remove(subscriptionId);
     }
   }
 
   Future<void> resumeSubscription(String subscriptionId) async {
+    if (subscriptionId.isEmpty ||
+        !mutatingSubscriptionIds.add(subscriptionId)) {
+      return;
+    }
     try {
       final res = await _payment.resumeSubscription(subscriptionId);
       if (res.success) {
@@ -477,6 +621,8 @@ class PaymentController extends GetxController
       }
     } catch (e) {
       AppSnackbar.error(AppLocales.payment.resumeFailed.tr);
+    } finally {
+      mutatingSubscriptionIds.remove(subscriptionId);
     }
   }
 
@@ -493,15 +639,69 @@ class PaymentController extends GetxController
     return accesses.any((a) => a.productId == productId && a.isCurrentlyActive);
   }
 
+  bool _isActiveRenewingSubscription(SubscriptionModel s) =>
+      (s.active || s.status == SubscriptionStatuses.trialing) &&
+      !s.scheduledForCancellation &&
+      s.canceledAt == null &&
+      s.endedAt == null &&
+      s.status != SubscriptionStatuses.canceled;
+
+  bool _isActiveCycleSubscription(SubscriptionModel s) =>
+      (s.active || s.status == SubscriptionStatuses.trialing) &&
+      s.endedAt == null &&
+      s.status != SubscriptionStatuses.canceled;
+
+  bool _isScheduledCancellationSubscription(SubscriptionModel s) =>
+      (s.scheduledForCancellation || s.canceledAt != null) &&
+      s.endedAt == null &&
+      s.status != SubscriptionStatuses.canceled;
+
+  /// First active or trialing subscription across all providers and products,
+  /// preferring a renewing subscription over one scheduled for cancellation.
+  SubscriptionModel? get activeAccountSubscription {
+    for (final s in subscriptions) {
+      if (_isActiveRenewingSubscription(s)) return s;
+    }
+    for (final s in subscriptions) {
+      if (_isActiveCycleSubscription(s)) return s;
+    }
+    return null;
+  }
+
+  /// Active, trialing, or cancel-at-period-end subscription still within its
+  /// active period across all providers and product IDs.
+  SubscriptionModel? get currentAccountSubscription {
+    final active = activeAccountSubscription;
+    if (active != null) return active;
+    for (final s in subscriptions) {
+      if (_isScheduledCancellationSubscription(s)) return s;
+    }
+    return null;
+  }
+
+  /// Whether the account currently has any active or still-active-cycle
+  /// subscription across any provider (Web Stripe, App Store, Google Play).
+  bool get hasActiveAccountSubscription => currentAccountSubscription != null;
+
+  /// True when [product] is recurring and the account already has a current
+  /// subscription on another product ID (for example, a Web Stripe plan).
+  bool isSubscribedOnAnotherProduct(ProductModel product) =>
+      product.recurring &&
+      currentAccountSubscription != null &&
+      currentAccountSubscription!.productId != product.id;
+
+  /// True when the user's current subscription product is not present in
+  /// [visibleProducts] (for example, a Stripe-only plan while browsing IAP SKUs).
+  bool get hasActiveSubscriptionOutsideCatalog {
+    final sub = currentAccountSubscription;
+    if (sub == null) return false;
+    return !visibleProducts.any((p) => p.id == sub.productId);
+  }
+
   SubscriptionModel? getActiveSubscription(String productId) {
     try {
       return subscriptions.firstWhere(
-        (s) =>
-            s.productId == productId &&
-            s.active &&
-            !s.scheduledForCancellation &&
-            s.canceledAt == null &&
-            s.endedAt == null,
+        (s) => s.productId == productId && _isActiveRenewingSubscription(s),
       );
     } catch (_) {
       return null;
@@ -512,10 +712,7 @@ class PaymentController extends GetxController
     try {
       return subscriptions.firstWhere(
         (s) =>
-            s.productId == productId &&
-            (s.scheduledForCancellation || s.canceledAt != null) &&
-            s.endedAt == null &&
-            s.status != 'canceled',
+            s.productId == productId && _isScheduledCancellationSubscription(s),
       );
     } catch (_) {
       return null;
@@ -527,7 +724,7 @@ class PaymentController extends GetxController
       return subscriptions.firstWhere(
         (s) =>
             s.productId == productId &&
-            (s.status == 'canceled' || s.endedAt != null),
+            (s.status == SubscriptionStatuses.canceled || s.endedAt != null),
       );
     } catch (_) {
       return null;

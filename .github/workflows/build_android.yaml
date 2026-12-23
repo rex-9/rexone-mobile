@@ -195,10 +195,11 @@ jobs:
             LATEST_REMOTE=$((NEXT_PLAY_CODE - 1))
             if [ "$NEXT_PLAY_CODE" -gt "$BASE_BUILD" ]; then
               BUILD_NUMBER="$NEXT_PLAY_CODE"
+              echo "::warning::pubspec.yaml build number (${BASE_BUILD}) is behind Google Play next versionCode (${NEXT_PLAY_CODE}). Auto-bumped Android to Build ${BUILD_NUMBER}. Run './scripts/update_app_version.sh --build' (or './scripts/update_app_version.sh <next_version>') to keep Android and iOS build numbers synced in pubspec.yaml."
             else
               BUILD_NUMBER="$BASE_BUILD"
             fi
-            echo "Auto-resolved Play Store versionCode: v${VERSION_NAME} (Build ${BUILD_NUMBER}) [latest uploaded: ${LATEST_REMOTE}]"
+            echo "Auto-resolved Play Store versionCode: v${VERSION_NAME} (Build ${BUILD_NUMBER}) [pubspec: ${BASE_BUILD}, latest uploaded: ${LATEST_REMOTE}]"
           else
             git fetch --tags --prune-tags --quiet || true
             MAX_TAG_BUILD=0
@@ -212,10 +213,11 @@ jobs:
             NEXT_TAG_BUILD=$((MAX_TAG_BUILD + 1))
             if [ "$MAX_TAG_BUILD" -gt 0 ] && [ "$NEXT_TAG_BUILD" -gt "$BASE_BUILD" ]; then
               BUILD_NUMBER="$NEXT_TAG_BUILD"
+              echo "::warning::pubspec.yaml build number (${BASE_BUILD}) is behind latest Git release tag (${MAX_TAG_BUILD}). Auto-bumped Android to Build ${BUILD_NUMBER}. Run './scripts/update_app_version.sh --build' (or './scripts/update_app_version.sh <next_version>') to keep Android and iOS build numbers synced in pubspec.yaml."
             else
               BUILD_NUMBER="$BASE_BUILD"
             fi
-            echo "Resolved sequential GitHub tag build number: v${VERSION_NAME} (Build ${BUILD_NUMBER}) [latest tag: ${MAX_TAG_BUILD}]"
+            echo "Resolved sequential GitHub tag build number: v${VERSION_NAME} (Build ${BUILD_NUMBER}) [pubspec: ${BASE_BUILD}, latest tag: ${MAX_TAG_BUILD}]"
           fi
 
           if [ "$TARGET_ENV" = "uat" ]; then

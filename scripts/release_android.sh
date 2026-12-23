@@ -96,9 +96,24 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-APP_SLUG="rexone"
-PACKAGE_BASE="com.rex9.rexone"
-DEFAULT_APP_BASE="RexOne"
+APP_NAME=$(grep '^name:' "$ROOT_DIR/pubspec.yaml" 2>/dev/null | awk '{print $2}' | tr -d '[:space:]' || true)
+APP_SLUG=$(grep -E "defaultAppSlug[[:space:]]*=" "$ROOT_DIR/lib/config/app.config.dart" 2>/dev/null \
+  | head -n 1 | sed -E "s/.*['\"]([^'\"]+)['\"].*/\1/" | tr -d '[:space:]' || true)
+if [ -z "$APP_SLUG" ]; then
+  APP_SLUG="${APP_NAME%_mobile}"
+  APP_SLUG="${APP_SLUG%-mobile}"
+fi
+
+DEFAULT_APP_BASE=$(grep -E "defaultAppName[[:space:]]*=" "$ROOT_DIR/lib/config/app.config.dart" 2>/dev/null \
+  | head -n 1 | sed -E "s/.*['\"]([^'\"]+)['\"].*/\1/" || true)
+if [ -z "$DEFAULT_APP_BASE" ]; then
+  DEFAULT_APP_BASE=$(grep '^description:' "$ROOT_DIR/pubspec.yaml" 2>/dev/null \
+    | sed 's/^description:[[:space:]]*//' | cut -d'#' -f1 | xargs || true)
+fi
+[ -z "$DEFAULT_APP_BASE" ] && DEFAULT_APP_BASE="${APP_SLUG}"
+
+PACKAGE_BASE=$(grep -E 'namespace[[:space:]]*=' "$ROOT_DIR/android/app/build.gradle.kts" 2>/dev/null \
+  | head -n 1 | sed -E 's/.*namespace[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/' | tr -d '[:space:]' || true)
 
 APP_DISPLAY_NAME="$DEFAULT_APP_BASE"
 PACKAGE_NAME="$PACKAGE_BASE"
@@ -116,12 +131,9 @@ PLAY_KEY_PATH="${PLAY_STORE_JSON_KEY_PATH:-}"
 if [ "$SHOULD_UPLOAD" = true ] && [ -z "$PLAY_KEY_PATH" ]; then
   for candidate in \
     "$ROOT_DIR/android/keystores/${APP_SLUG}-play-store-key.json" \
-    "$ROOT_DIR/android/keystores/rexone-play-store-key.json" \
     "$ROOT_DIR/android/keystores/play-store-key.json" \
     "$ROOT_DIR/keystores/${APP_SLUG}-play-store-key.json" \
-    "$ROOT_DIR/keystores/rexone-play-store-key.json" \
-    "$ROOT_DIR/../keystores/${APP_SLUG}-play-store-key.json" \
-    "$ROOT_DIR/../keystores/rexone-play-store-key.json"; do
+    "$ROOT_DIR/../keystores/${APP_SLUG}-play-store-key.json"; do
     if [ -f "$candidate" ]; then
       PLAY_KEY_PATH="$candidate"
       break
@@ -193,8 +205,11 @@ if [ -z "$BUILD_NUMBER_OVERRIDE" ] && [ "$SHOULD_UPLOAD" = true ]; then
 
   LATEST_REMOTE=$((NEXT_PLAY_CODE - 1))
   if [ "$NEXT_PLAY_CODE" -gt "$BUILD_NUMBER" ]; then
+    BASE_BUILD="$BUILD_NUMBER"
     BUILD_NUMBER="$NEXT_PLAY_CODE"
-    echo "🔢 Auto-resolved next Play Store versionCode: v${VERSION_NAME} (Build ${BUILD_NUMBER}) [latest uploaded: ${LATEST_REMOTE}]"
+    echo "🔢 Auto-resolved next Play Store versionCode: v${VERSION_NAME} (Build ${BUILD_NUMBER}) [pubspec: ${BASE_BUILD}, latest uploaded: ${LATEST_REMOTE}]"
+    echo "⚠️ Warning: pubspec.yaml build number (${BASE_BUILD}) is behind Google Play (${NEXT_PLAY_CODE})."
+    echo "💡 Run './scripts/update_app_version.sh --build' (or './scripts/update_app_version.sh <next_version>') to keep Android and iOS build numbers synced in pubspec.yaml."
   elif [ "$LATEST_REMOTE" -gt 0 ]; then
     echo "🔢 Build number v${VERSION_NAME} (Build ${BUILD_NUMBER}) is ahead of latest uploaded (${LATEST_REMOTE})."
   else

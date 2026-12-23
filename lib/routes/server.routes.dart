@@ -43,6 +43,9 @@ class ServerRoutes {
   // Users
   static String get currentUser => api('/users/current');
 
+  // Public runtime settings
+  static String get publicSettings => api('/settings/public');
+
   // Media
   static String get uploadAsset => api('/assets/uploads');
   static String get assetUploadsInit => api('/assets/uploads/init');

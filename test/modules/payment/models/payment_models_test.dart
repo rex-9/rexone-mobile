@@ -25,6 +25,7 @@ void main() {
       expect(product.name, 'Free Course');
       expect(product.unitAmount, 0);
       expect(product.price, 'Free');
+      expect(product.formattedPrice, 'Free');
       expect(product.isFree, true);
       expect(product.recurring, false);
       expect(product.active, true);
@@ -49,6 +50,7 @@ void main() {
 
       expect(product.id, 'prod_paid_1');
       expect(product.unitAmount, 1000);
+      expect(product.formattedPrice, r'$10.00');
       expect(product.isFree, false);
       expect(product.recurring, true);
     });
@@ -65,6 +67,7 @@ void main() {
         'recurring': true,
         'active': true,
         'free': false,
+        'consumable': false,
         'stripe_product_id': 'prod_stripe_1',
         'stripe_price_id': 'price_stripe_1',
         'google_play_product_id': 'com.rex9.rexone.pro_play',
@@ -75,6 +78,7 @@ void main() {
       final product = ProductModel.fromJson(json);
 
       expect(product.id, 'prod_omni_1');
+      expect(product.consumable, isFalse);
       expect(product.stripeProductId, 'prod_stripe_1');
       expect(product.stripePriceId, 'price_stripe_1');
       expect(product.googlePlayProductId, 'com.rex9.rexone.pro_play');
@@ -84,10 +88,90 @@ void main() {
       expect(product.recurring, isTrue);
       expect(product.isFree, isFalse);
     });
+
+    test('parses store-only consumable product and normalizes blank SKU IDs', () {
+      final product = ProductModel.fromJson({
+        'id': 'prod_store_only_1',
+        'name': '100 Credits Pack',
+        'description': 'Consumable credits',
+        'price': 'USD 4.99',
+        'unit_amount': 499,
+        'currency': 'usd',
+        'period_label': 'One-time purchase',
+        'recurring': false,
+        'active': true,
+        'free': false,
+        'consumable': true,
+        'stripe_product_id': '   ',
+        'stripe_price_id': '',
+        'google_play_product_id': 'com.rex9.rexone.credits_100',
+        'app_store_product_id': 'com.rex9.rexone.credits_100_ios',
+        'supported_providers': ['google_play', 'app_store'],
+      });
+      expect(product.consumable, isTrue);
+      expect(product.stripeProductId, isNull);
+      expect(product.stripePriceId, isNull);
+      expect(product.supportsStripe, isFalse);
+      expect(product.googlePlayProductId, 'com.rex9.rexone.credits_100');
+      expect(product.appStoreProductId, 'com.rex9.rexone.credits_100_ios');
+    });
+
+    test('formats fallback price via MoneyHelper across zero-, two-, and three-decimal currencies', () {
+      final mmkProduct = ProductModel.fromJson({
+        'id': 'prod_mmk',
+        'name': 'MMK Pack',
+        'unit_amount': 35000,
+        'currency': 'mmk',
+      });
+      final kwdProduct = ProductModel.fromJson({
+        'id': 'prod_kwd',
+        'name': 'KWD Pack',
+        'unit_amount': 1500,
+        'currency': 'kwd',
+      });
+      final usdProduct = ProductModel.fromJson({
+        'id': 'prod_usd',
+        'name': 'USD Pack',
+        'unit_amount': 1999,
+        'currency': 'usd',
+      });
+
+      expect(mmkProduct.price, equals('Ks 35,000'));
+      expect(mmkProduct.formattedPrice, equals('Ks 35,000'));
+      expect(kwdProduct.price, equals('KWD 1.500'));
+      expect(kwdProduct.formattedPrice, equals('KWD 1.500'));
+      expect(usdProduct.price, equals(r'$19.99'));
+      expect(usdProduct.formattedPrice, equals(r'$19.99'));
+    });
+
+    test('clamps negative amounts, parses double payloads, and normalizes currency codes', () {
+      final negativeProduct = ProductModel.fromJson({
+        'id': 'prod_neg',
+        'name': 'Negative Guard',
+        'unit_amount': -500,
+        'currency': '  USD  ',
+      });
+      final doubleProduct = ProductModel.fromJson({
+        'id': 'prod_double',
+        'name': 'Double Minor',
+        'unit_amount': 1999.0,
+        'currency': '',
+      });
+
+      expect(negativeProduct.unitAmount, equals(0));
+      expect(negativeProduct.isFree, isTrue);
+      expect(negativeProduct.currency, equals('usd'));
+      expect(negativeProduct.formattedPrice, equals('Free'));
+
+      expect(doubleProduct.unitAmount, equals(1999));
+      expect(doubleProduct.isFree, isFalse);
+      expect(doubleProduct.currency, equals('usd'));
+      expect(doubleProduct.formattedPrice, equals(r'$19.99'));
+    });
   });
 
   group('PurchaseModel', () {
-    test('parses purchase with universal provider fields', () {
+    test('parses purchase with universal provider fields and formats via MoneyHelper', () {
       final purchase = PurchaseModel.fromJson({
         'id': 'pur_123',
         'product_id': 'prod_play_1',
@@ -106,6 +190,7 @@ void main() {
       expect(purchase.paid, isTrue);
       expect(purchase.provider, 'google_play');
       expect(purchase.providerPaymentId, 'GPA.1234-5678-9012');
+      expect(purchase.formattedAmount, r'$2.99');
     });
   });
 
@@ -135,6 +220,9 @@ void main() {
       expect(subscription.providerSubscriptionId, 'sub_ios_999');
       expect(subscription.providerPriceId, 'price_monthly_ios');
       expect(subscription.isActive, isTrue);
+      expect(subscription.isAppStore, isTrue);
+      expect(subscription.isInApp, isTrue);
+      expect(subscription.isStripe, isFalse);
     });
 
     test('parses the subscription item price snapshot', () {
@@ -165,6 +253,57 @@ void main() {
       expect(subscription.interval, 'month');
       expect(subscription.intervalCount, 1);
       expect(subscription.startedAt, '2026-09-01T00:00:00Z');
+      expect(subscription.formattedPrice, r'$25.00');
+    });
+
+    test('resolves nested product name and zero-decimal formattedPrice', () {
+      final subscription = SubscriptionModel.fromJson({
+        'id': 'sub_mmk_1',
+        'product_id': 'prod_mmk_1',
+        'status': 'active',
+        'provider': 'stripe',
+        'currency': 'mmk',
+        'unit_amount': 35000,
+        'product': {
+          'id': 'prod_mmk_1',
+          'name': 'Myanmar Pro',
+          'unit_amount': 35000,
+          'currency': 'mmk',
+        },
+      });
+
+      expect(subscription.productName, equals('Myanmar Pro'));
+      expect(subscription.product?.name, equals('Myanmar Pro'));
+      expect(subscription.formattedPrice, equals('Ks 35,000'));
+    });
+
+    test('handles string/negative amounts, invalid counts, and normalizes currency safely', () {
+      final subscription = SubscriptionModel.fromJson({
+        'id': 'sub_edge_1',
+        'product_id': 'prod_1',
+        'status': 'active',
+        'currency': '  SGD  ',
+        'unit_amount': '2500',
+        'quantity': '0',
+        'interval_count': -2,
+      });
+      final negativeSub = SubscriptionModel.fromJson({
+        'id': 'sub_edge_2',
+        'product_id': 'prod_1',
+        'status': 'active',
+        'currency': '',
+        'unit_amount': -999,
+      });
+
+      expect(subscription.currency, equals('sgd'));
+      expect(subscription.unitAmount, equals(2500));
+      expect(subscription.quantity, equals(1));
+      expect(subscription.intervalCount, equals(1));
+      expect(subscription.formattedPrice, equals(r'S$25.00'));
+
+      expect(negativeSub.currency, equals('usd'));
+      expect(negativeSub.unitAmount, equals(0));
+      expect(negativeSub.formattedPrice, isEmpty);
     });
   });
 

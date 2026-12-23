@@ -19,6 +19,17 @@ class AppEnvironment {
 class AppConfig {
   const AppConfig();
 
+  // ===== CANONICAL BRAND CONSTANTS (2-Constant Brand SSOT) =====
+  // Update ONLY these two defaults (or override APP_NAME / APP_SLUG in .env)
+  // to control display branding and technical identifiers across Dart runtime.
+  /// Default user-facing display brand name used across UI and translations.
+  static const String defaultAppName = 'RexOne';
+
+  /// Default technical brand slug used for storage seeds, offline DB names,
+  /// media encryption salts, deep-link schemes, Live Activity channels,
+  /// and native MethodChannel names.
+  static const String defaultAppSlug = 'rexone';
+
   // ===== ENVIRONMENT VARIABLES =====
   /// Raw env key injected at build time via --dart-define (e.g. ".env.dev").
   static const String appEnv = String.fromEnvironment(
@@ -42,17 +53,30 @@ class AppConfig {
     return fallback;
   }
 
-  static String get appName => _env(AppConstants.nameKey, 'App');
+  /// Display brand name read from `APP_NAME`, falling back to [defaultAppName].
+  static String get appName {
+    final configured = _env(AppConstants.nameKey, defaultAppName).trim();
+    return configured.isNotEmpty ? configured : defaultAppName;
+  }
+
   static String get appVersion => AppInfo.version;
 
-  /// Canonical brand slug (e.g. 'rexone' or 'meritmoon').
-  static String get appSlug => appName
-      .trim()
-      .toLowerCase()
-      .replaceFirst(RegExp(r'\s+mobile$', caseSensitive: false), '')
-      .replaceAll(RegExp(r'[^a-z0-9_]'), '_');
+  /// Canonical technical brand slug read from `APP_SLUG`, falling back to
+  /// [defaultAppSlug].
+  /// Strictly decoupled from [appName] so user-facing brand updates never alter
+  /// secure storage seeds, offline DB names, media encryption salts, native
+  /// MethodChannels, or custom URL schemes.
+  static String get appSlug {
+    final configured = _env(AppConstants.slugKey, defaultAppSlug)
+        .trim()
+        .toLowerCase();
+    final normalized = configured
+        .replaceFirst(RegExp(r'\s+mobile$', caseSensitive: false), '')
+        .replaceAll(RegExp(r'[^a-z0-9_]'), '_');
+    return normalized.isNotEmpty ? normalized : defaultAppSlug;
+  }
 
-  /// Universal offline database name (e.g. 'rexone_offline' or 'meritmoon_offline').
+  /// Universal offline database name (`<appSlug>_offline`).
   static String get offlineDbName => '${appSlug}_offline';
   static String get apiBaseUrl => UrlHelper.normalizeBaseUrl(
     _env(AppConstants.apiBaseUrlKey, ''),

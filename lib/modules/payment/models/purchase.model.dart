@@ -1,4 +1,5 @@
 import 'package:rexone_mobile/constants/constants.dart';
+import 'package:rexone_mobile/helpers/helpers.dart';
 
 class PurchaseModel {
   final String id;
@@ -27,17 +28,16 @@ class PurchaseModel {
     this.providerPaymentId,
   });
 
+  String get formattedAmount => MoneyHelper.format(unitAmount, currency);
+
   factory PurchaseModel.fromJson(Map<String, dynamic> json) {
     return PurchaseModel(
       id: json[ApiKeys.id]?.toString() ?? '',
       productId: json[PaymentKeys.productId]?.toString(),
-      unitAmount: json[PaymentKeys.unitAmount] is int
-          ? json[PaymentKeys.unitAmount] as int
-          : int.tryParse(
-                  json[PaymentKeys.unitAmount]?.toString() ?? '0',
-                ) ??
-                0,
-      currency: json[PaymentKeys.currency]?.toString() ?? 'usd',
+      unitAmount: MoneyHelper.parseNonNegativeMinor(json[PaymentKeys.unitAmount]),
+      currency: MoneyHelper.normalizeCurrency(
+        json[PaymentKeys.currency]?.toString() ?? PaymentCurrencies.usd,
+      ),
       paid:
           json[PaymentKeys.paid] == true ||
           json[PaymentKeys.status] == 'succeeded',

@@ -1,4 +1,5 @@
 import 'package:rexone_mobile/constants/constants.dart';
+import 'package:rexone_mobile/helpers/helpers.dart';
 import 'coupon.model.dart';
 
 class CouponValidationModel {
@@ -22,35 +23,45 @@ class CouponValidationModel {
     this.cooldownRemaining,
   });
 
-  bool get isFree => finalAmount == 0;
+  bool get isFree => finalAmount <= 0;
   String get code => coupon?.code ?? '';
   bool get isPercentage => coupon?.isPercentage ?? false;
   int get amount => coupon?.amount ?? 0;
+  String get formattedOriginalAmount =>
+      MoneyHelper.format(originalAmount, currency);
+  String get formattedDiscountAmount =>
+      MoneyHelper.format(discountAmount, currency);
+  String get formattedFinalAmount => MoneyHelper.format(finalAmount, currency);
 
   factory CouponValidationModel.fromJson(Map<String, dynamic> json) {
+    final rawRemaining = json[PaymentKeys.remainingAttempts];
+    final rawCooldown = json[PaymentKeys.cooldownRemaining];
+
     return CouponValidationModel(
       valid: json[PaymentKeys.valid] == true,
-      discountAmount: json[PaymentKeys.discountAmount] is int
-          ? json[PaymentKeys.discountAmount] as int
-          : int.tryParse(json[PaymentKeys.discountAmount]?.toString() ?? '0') ?? 0,
-      finalAmount: json[PaymentKeys.finalAmount] is int
-          ? json[PaymentKeys.finalAmount] as int
-          : int.tryParse(json[PaymentKeys.finalAmount]?.toString() ?? '0') ?? 0,
-      originalAmount: json[PaymentKeys.originalAmount] is int
-          ? json[PaymentKeys.originalAmount] as int
-          : int.tryParse(json[PaymentKeys.originalAmount]?.toString() ?? '0') ?? 0,
-      currency: json[PaymentKeys.currency]?.toString() ?? 'usd',
+      discountAmount: MoneyHelper.parseNonNegativeMinor(
+        json[PaymentKeys.discountAmount],
+      ),
+      finalAmount: MoneyHelper.parseNonNegativeMinor(
+        json[PaymentKeys.finalAmount],
+      ),
+      originalAmount: MoneyHelper.parseNonNegativeMinor(
+        json[PaymentKeys.originalAmount],
+      ),
+      currency: MoneyHelper.normalizeCurrency(
+        json[PaymentKeys.currency]?.toString() ?? PaymentCurrencies.usd,
+      ),
       coupon: json[PaymentKeys.coupon] is Map
           ? CouponModel.fromJson(
               Map<String, dynamic>.from(json[PaymentKeys.coupon] as Map),
             )
           : null,
-      remainingAttempts: json[PaymentKeys.remainingAttempts] is int
-          ? json[PaymentKeys.remainingAttempts] as int
-          : int.tryParse(json[PaymentKeys.remainingAttempts]?.toString() ?? ''),
-      cooldownRemaining: json[PaymentKeys.cooldownRemaining] is int
-          ? json[PaymentKeys.cooldownRemaining] as int
-          : int.tryParse(json[PaymentKeys.cooldownRemaining]?.toString() ?? ''),
+      remainingAttempts: rawRemaining == null
+          ? null
+          : MoneyHelper.parseNonNegativeMinor(rawRemaining),
+      cooldownRemaining: rawCooldown == null
+          ? null
+          : MoneyHelper.parseNonNegativeMinor(rawCooldown),
     );
   }
 

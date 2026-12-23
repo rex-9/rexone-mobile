@@ -18,8 +18,11 @@ class PaymentKeys {
   static const providerPaymentId = 'provider_payment_id';
   static const providerSubscriptionId = 'provider_subscription_id';
   static const providerPriceId = 'provider_price_id';
+  static const iapIosEnabled = 'payment.iap_ios_enabled';
+  static const iapAndroidEnabled = 'payment.iap_android_enabled';
 
   // ===== Store SKU Identifiers =====
+  static const consumable = 'consumable';
   static const stripeProductId = 'stripe_product_id';
   static const stripePriceId = 'stripe_price_id';
   static const googlePlayProductId = 'google_play_product_id';
@@ -28,6 +31,7 @@ class PaymentKeys {
   static const inApp = 'in_app';
 
   // ===== IAP Verification =====
+  static const storeProductId = 'store_product_id';
   static const receiptData = 'receipt_data';
   static const purchaseToken = 'purchase_token';
   static const packageName = 'package_name';
@@ -54,9 +58,11 @@ class PaymentKeys {
   static const startedAt = 'started_at';
   static const endedAt = 'ended_at';
   static const canceledAt = 'canceled_at';
+  static const cancelAtPeriodEnd = 'cancel_at_period_end';
   static const canceled = 'canceled';
   static const scheduledForCancellation = 'scheduled_for_cancellation';
   static const productName = 'product_name';
+  static const product = 'product';
 
   // ===== Access =====
   static const accesses = 'accesses';

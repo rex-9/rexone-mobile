@@ -1,4 +1,5 @@
 import 'package:rexone_mobile/constants/constants.dart';
+import 'package:rexone_mobile/helpers/helpers.dart';
 
 class CouponMetadata {
   final String? status;
@@ -77,6 +78,12 @@ class CouponModel {
   bool get isFixed => couponType == CouponTypes.fixed;
 
   factory CouponModel.fromJson(Map<String, dynamic> json) {
+    final rawCurrency = json[PaymentKeys.currency]?.toString().trim();
+    final normalizedCurrency = (rawCurrency != null && rawCurrency.isNotEmpty)
+        ? MoneyHelper.normalizeCurrency(rawCurrency)
+        : null;
+    final hasMaxUsagePerUser = json[PaymentKeys.maxUsagePerUser] != null;
+
     return CouponModel(
       id: json[ApiKeys.id]?.toString() ?? '',
       title: json[PaymentKeys.title]?.toString() ?? '',
@@ -84,22 +91,13 @@ class CouponModel {
       code: json[PaymentKeys.code]?.toString() ?? '',
       couponType:
           json[PaymentKeys.couponType]?.toString() ?? CouponTypes.percentage,
-      amount: json[PaymentKeys.amount] is int
-          ? json[PaymentKeys.amount] as int
-          : int.tryParse(json[PaymentKeys.amount]?.toString() ?? '0') ?? 0,
-      currency: json[PaymentKeys.currency]?.toString(),
-      maxUsage: json[PaymentKeys.maxUsage] is int
-          ? json[PaymentKeys.maxUsage] as int
-          : int.tryParse(json[PaymentKeys.maxUsage]?.toString() ?? '0') ?? 0,
-      maxUsagePerUser: json[PaymentKeys.maxUsagePerUser] is int
-          ? json[PaymentKeys.maxUsagePerUser] as int
-          : int.tryParse(
-                  json[PaymentKeys.maxUsagePerUser]?.toString() ?? '1',
-                ) ??
-                1,
-      usedCount: json[PaymentKeys.usedCount] is int
-          ? json[PaymentKeys.usedCount] as int
-          : int.tryParse(json[PaymentKeys.usedCount]?.toString() ?? '0') ?? 0,
+      amount: MoneyHelper.parseNonNegativeMinor(json[PaymentKeys.amount]),
+      currency: normalizedCurrency,
+      maxUsage: MoneyHelper.parseNonNegativeMinor(json[PaymentKeys.maxUsage]),
+      maxUsagePerUser: hasMaxUsagePerUser
+          ? MoneyHelper.parseNonNegativeMinor(json[PaymentKeys.maxUsagePerUser])
+          : 1,
+      usedCount: MoneyHelper.parseNonNegativeMinor(json[PaymentKeys.usedCount]),
       expiresAt: json[PaymentKeys.expiresAt]?.toString(),
       referrerId: json[PaymentKeys.referrerId]?.toString(),
       targetRoleIds:

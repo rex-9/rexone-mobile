@@ -279,6 +279,18 @@ class _PaymentLocales {
   final cancelFailed = 'payment.cancel_failed';
   final resumeFailed = 'payment.resume_failed';
   final couponValidationFailed = 'payment.coupon_validation_failed';
+  final manageAppStoreRenewal = 'payment.manage_app_store_renewal';
+  final manageGooglePlayRenewal = 'payment.manage_google_play_renewal';
+  final activePlanTitle = 'payment.active_plan_title';
+  final subscribedViaWeb = 'payment.subscribed_via_web';
+  final includedInActivePlan = 'payment.included_in_active_plan';
+  final unlocked = 'payment.unlocked';
+  final expiring = 'payment.expiring';
+  final renewsOn = 'payment.renews_on';
+  final accessUntil = 'payment.access_until';
+  final endOfPeriod = 'payment.end_of_period';
+  final cancelAutoRenewal = 'payment.cancel_auto_renewal';
+  final buyNow = 'payment.buy_now';
 
   final iap = const _PaymentIapLocales();
 }
@@ -296,6 +308,14 @@ class _PaymentIapLocales {
   final restoringPurchases = 'payment.iap.restoring_purchases';
   final restoreFailed = 'payment.iap.restore_failed';
   final serviceUnavailable = 'payment.iap.service_unavailable';
+  final restorePurchases = 'payment.iap.restore_purchases';
+  final payWithAppStore = 'payment.iap.pay_with_app_store';
+  final payWithGooglePlay = 'payment.iap.pay_with_google_play';
+  final payWithCardOrWeb = 'payment.iap.pay_with_card_or_web';
+  final manageInAppStore = 'payment.iap.manage_in_app_store';
+  final manageInGooglePlay = 'payment.iap.manage_in_google_play';
+  final activeSubscriptionExists = 'payment.iap.active_subscription_exists';
+  final accountSubscriptionSynced = 'payment.iap.account_subscription_synced';
 }
 
 class _UserLocales {

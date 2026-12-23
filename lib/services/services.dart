@@ -8,6 +8,7 @@ export 'direct_upload.service.dart';
 export 'media_download.service.dart';
 export 'media_download_notification.service.dart';
 export 'speech.service.dart';
+export 'shared_audio_player.service.dart';
 export 'analytics.service.dart';
 export 'push_notification.service.dart';
 export 'network.service.dart';

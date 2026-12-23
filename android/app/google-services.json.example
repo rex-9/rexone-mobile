@@ -9,7 +9,7 @@
       "client_info": {
         "mobilesdk_app_id": "1:YOUR_PROJECT_NUMBER:android:PROD_APP_ID",
         "android_client_info": {
-          "package_name": "com.rex9.rexone"
+          "package_name": "com.example.app"
         }
       },
       "oauth_client": [],
@@ -28,7 +28,7 @@
       "client_info": {
         "mobilesdk_app_id": "1:YOUR_PROJECT_NUMBER:android:UAT_APP_ID",
         "android_client_info": {
-          "package_name": "com.rex9.rexone.uat"
+          "package_name": "com.example.app.uat"
         }
       },
       "oauth_client": [],

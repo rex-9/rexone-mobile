@@ -1,10 +1,8 @@
 import 'dart:async';
 
-import 'package:audio_session/audio_session.dart';
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:just_audio/just_audio.dart';
-import 'package:just_audio_background/just_audio_background.dart';
 import 'package:rexone_mobile/constants/constants.dart';
 import 'package:rexone_mobile/design/design.dart';
 import 'package:rexone_mobile/helpers/helpers.dart';
@@ -12,13 +10,15 @@ import 'package:rexone_mobile/models/models.dart';
 import 'package:rexone_mobile/routes/app.routes.dart';
 import 'package:rexone_mobile/services/media.service.dart';
 import 'package:rexone_mobile/services/media_download.service.dart';
-import 'package:rexone_mobile/services/speech.service.dart';
+import 'package:rexone_mobile/services/shared_audio_player.service.dart';
 import 'package:rexone_mobile/services/storage.service.dart';
 
 import '../../video/services/video_player.service.dart';
 import 'now_playing.bridge.dart';
 
 class AudioPlayerService extends GetxService with WidgetsBindingObserver {
+  static const String _sharedOwnerId = 'media_player';
+
   AudioPlayer? _player;
 
   final RxList<AssetModel> assets = <AssetModel>[].obs;
@@ -131,9 +131,6 @@ class AudioPlayerService extends GetxService with WidgetsBindingObserver {
   void onInit() {
     super.onInit();
     WidgetsBinding.instance.addObserver(this);
-    if (Get.isRegistered<SpeechService>()) {
-      Get.find<SpeechService>().beforeTtsPlayback = yieldToSpeech;
-    }
     _restoreSession();
   }
 
@@ -152,7 +149,7 @@ class AudioPlayerService extends GetxService with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _persistTimer?.cancel();
     _persistSession();
-    unawaited(_releaseNativePlayer());
+    unawaited(_releaseSharedPlayer());
     super.onClose();
   }
 
@@ -168,14 +165,17 @@ class AudioPlayerService extends GetxService with WidgetsBindingObserver {
     _syncLyricsOnTrackChange();
     isLoading.value = true;
     try {
-      await _stopSpeech();
       await _configurePlaybackSession();
-      _ensureNativePlayer();
+      final player = await _acquireSharedPlayer();
       if (!await _loadSourceForIndex(nextIndex)) {
         isLoading.value = false;
         return false;
       }
-      await _player!.play();
+      if (!identical(_player, player)) {
+        isLoading.value = false;
+        return false;
+      }
+      await player.play();
       unawaited(_syncIosNowPlaying(playing: true));
       _persistSession(wasPlaying: true);
       return true;
@@ -188,6 +188,7 @@ class AudioPlayerService extends GetxService with WidgetsBindingObserver {
 
   Future<void> pause() async {
     await _player?.pause();
+    isPlaying.value = false;
     unawaited(_syncIosNowPlaying(playing: false));
     _persistSession(wasPlaying: false);
   }
@@ -209,7 +210,7 @@ class AudioPlayerService extends GetxService with WidgetsBindingObserver {
     isFullPlayerOpen.value = false;
     _resetLyrics();
     unawaited(NowPlayingBridge.clear());
-    await _releaseNativePlayer();
+    await _releaseSharedPlayer();
   }
 
   void toggleLyrics() {
@@ -245,14 +246,17 @@ class AudioPlayerService extends GetxService with WidgetsBindingObserver {
     }
     isLoading.value = true;
     try {
-      await _stopSpeech();
       await _configurePlaybackSession();
-      _ensureNativePlayer();
+      final player = await _acquireSharedPlayer();
       if (!await _ensureCurrentSource()) {
         isLoading.value = false;
         return false;
       }
-      await _player!.play();
+      if (!identical(_player, player)) {
+        isLoading.value = false;
+        return false;
+      }
+      await player.play();
       unawaited(_syncIosNowPlaying(playing: true));
       _persistSession(wasPlaying: true);
       return true;
@@ -326,10 +330,6 @@ class AudioPlayerService extends GetxService with WidgetsBindingObserver {
     return seek(clamped);
   }
 
-  /// Releases the native player so TTS can use just_audio.
-  /// `just_audio_background` allows only one native instance.
-  Future<void> yieldToSpeech() => dismiss();
-
   void _restoreSession() {
     if (!Get.isRegistered<StorageService>()) return;
     final session = Get.find<StorageService>().getAudioSession();
@@ -354,7 +354,7 @@ class AudioPlayerService extends GetxService with WidgetsBindingObserver {
     isLoading.value = true;
     try {
       await _configurePlaybackSession();
-      _ensureNativePlayer();
+      await _acquireSharedPlayer();
       if (!await _loadSourceForIndex(index, seekTo: resumeAt)) {
         isLoading.value = false;
         return;
@@ -378,29 +378,34 @@ class AudioPlayerService extends GetxService with WidgetsBindingObserver {
     await NowPlayingBridge.setPlaybackState(playing: playing);
   }
 
-  void _ensureNativePlayer() {
-    if (_player != null) return;
-    _player = AudioPlayer(
-      audioLoadConfiguration: const AudioLoadConfiguration(
-        androidLoadControl: AndroidLoadControl(
-          minBufferDuration: Duration(seconds: 30),
-          maxBufferDuration: Duration(seconds: 120),
-          bufferForPlaybackDuration: Duration(milliseconds: 1000),
-          bufferForPlaybackAfterRebufferDuration: Duration(seconds: 2),
-          backBufferDuration: Duration(minutes: 5),
-          prioritizeTimeOverSizeThresholds: true,
-        ),
-        darwinLoadControl: DarwinLoadControl(
-          automaticallyWaitsToMinimizeStalling: true,
-        ),
-      ),
+  Future<AudioPlayer> _acquireSharedPlayer() async {
+    final player = await SharedAudioPlayer.instance.acquire(
+      ownerId: _sharedOwnerId,
+      onRevoked: _onPlayerRevoked,
     );
-    _bindPlayerStreams();
+    if (!identical(_player, player)) {
+      _player = player;
+      _bindPlayerStreams(player);
+    }
+    return player;
   }
 
-  void _bindPlayerStreams() {
-    final player = _player!;
+  void _onPlayerRevoked() {
+    _persistTimer?.cancel();
+    _unbindPlayerStreams();
+    _player = null;
+    _loadedAssetId = null;
+    isPlaying.value = false;
+    isLoading.value = false;
+    if (hasSession.value) {
+      _persistSession(wasPlaying: false);
+    }
+  }
+
+  void _bindPlayerStreams(AudioPlayer player) {
+    _unbindPlayerStreams();
     _playerStateSub = player.playerStateStream.listen((state) {
+      if (!identical(_player, player)) return;
       isPlaying.value = state.playing;
       final buffering = state.processingState == ProcessingState.loading ||
           state.processingState == ProcessingState.buffering;
@@ -417,12 +422,26 @@ class AudioPlayerService extends GetxService with WidgetsBindingObserver {
       }
     });
     _positionSub = player.positionStream.listen((value) {
+      if (!identical(_player, player)) return;
       position.value = value;
       if (hasSession.value) _schedulePersist();
     });
     _durationSub = player.durationStream.listen((value) {
+      if (!identical(_player, player)) return;
       duration.value = value ?? Duration.zero;
     });
+  }
+
+  void _unbindPlayerStreams() {
+    final stateSub = _playerStateSub;
+    final posSub = _positionSub;
+    final durSub = _durationSub;
+    _playerStateSub = null;
+    _positionSub = null;
+    _durationSub = null;
+    if (stateSub != null) unawaited(stateSub.cancel());
+    if (posSub != null) unawaited(posSub.cancel());
+    if (durSub != null) unawaited(durSub.cancel());
   }
 
   void _resetLyrics() {
@@ -538,27 +557,16 @@ class AudioPlayerService extends GetxService with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _releaseNativePlayer() async {
+  Future<void> _releaseSharedPlayer() async {
     _persistTimer?.cancel();
-    await _playerStateSub?.cancel();
-    await _positionSub?.cancel();
-    await _durationSub?.cancel();
-    _playerStateSub = null;
-    _positionSub = null;
-    _durationSub = null;
-    await _player?.dispose();
+    _unbindPlayerStreams();
     _player = null;
     _loadedAssetId = null;
+    await SharedAudioPlayer.instance.release(_sharedOwnerId);
   }
 
-  Future<void> _configurePlaybackSession() async {
-    try {
-      final session = await AudioSession.instance;
-      await session.configure(const AudioSessionConfiguration.music());
-    } catch (error) {
-      debugPrint('❌ [AudioPlayerService] AudioSession configure error: $error');
-    }
-  }
+  Future<void> _configurePlaybackSession() =>
+      SharedAudioPlayer.instance.configurePlaybackSession();
 
   void _schedulePersist() {
     _persistTimer?.cancel();
@@ -580,32 +588,43 @@ class AudioPlayerService extends GetxService with WidgetsBindingObserver {
     return null;
   }
 
+  Duration _resumePosition() {
+    final current = position.value;
+    if (current <= Duration.zero) return Duration.zero;
+    final total = duration.value;
+    if (total > Duration.zero && current >= total) return Duration.zero;
+    return current;
+  }
+
   Future<bool> _ensureCurrentSource() async {
     final index = currentIndex.value;
     if (index < 0 || index >= assets.length) return false;
     final asset = assets[index];
     if (_loadedAssetId == asset.id) return true;
-    return _loadSourceForIndex(index);
+    return _loadSourceForIndex(index, seekTo: _resumePosition());
   }
 
   Future<bool> _loadSourceForIndex(
     int index, {
     Duration seekTo = Duration.zero,
   }) async {
-    if (_player == null || index < 0 || index >= assets.length) return false;
+    final player = _player;
+    if (player == null || index < 0 || index >= assets.length) return false;
 
     final asset = assets[index];
     final url = await _playbackUrl(asset);
     if (url == null || url.isEmpty) return false;
+    if (!identical(_player, player)) return false;
 
-    await _player!.setAudioSource(_audioSourceFor(asset, url: url));
+    await player.setAudioSource(_audioSourceFor(asset, url: url));
+    if (!identical(_player, player)) return false;
     _loadedAssetId = asset.id;
 
     if (seekTo > Duration.zero) {
-      await _player!.seek(seekTo);
+      await player.seek(seekTo);
     }
 
-    return true;
+    return identical(_player, player);
   }
 
   Future<MediaPlaybackModel?> _resolvePlayback(AssetModel asset) async {
@@ -675,30 +694,30 @@ class AudioPlayerService extends GetxService with WidgetsBindingObserver {
 
   AudioSource _audioSourceFor(AssetModel asset, {required String url}) {
     final thumb = _effectiveThumbnail(asset);
-    final tag = MediaItem(
-      id: asset.id,
-      title: asset.displayTitle,
-      artist: asset.displayDuration,
-      album: AppLocales.audio.playlistSubtitle.tr,
-      artUri: Uri.tryParse(thumb?.url ?? asset.displayThumbnailUrl),
-    );
+    final artUri = Uri.tryParse(thumb?.url ?? asset.displayThumbnailUrl);
     final uri = Uri.parse(url);
     if (uri.scheme == 'file') {
-      return AudioSource.file(uri.toFilePath(), tag: tag);
+      return SharedAudioPlayer.taggedFileSource(
+        uri.toFilePath(),
+        id: asset.id,
+        title: asset.displayTitle,
+        artist: asset.displayDuration,
+        album: AppLocales.audio.playlistSubtitle.tr,
+        artUri: artUri,
+      );
     }
     // Dynamic playback URLs from GET /playback are presigned specifically for the client host
     // (e.g. 10.0.2.2:3100 on Android). Overriding the Host header causes AWS SigV4 / Garage
     // signature verification to fail with 403 Forbidden.
-    return AudioSource.uri(
+    return SharedAudioPlayer.taggedUriSource(
       uri,
+      id: asset.id,
+      title: asset.displayTitle,
       headers: null,
-      tag: tag,
+      artist: asset.displayDuration,
+      album: AppLocales.audio.playlistSubtitle.tr,
+      artUri: artUri,
     );
-  }
-
-  Future<void> _stopSpeech() async {
-    if (!Get.isRegistered<SpeechService>()) return;
-    await Get.find<SpeechService>().stopPlayback();
   }
 
   int _resolvedQueueIndex() {

@@ -14,7 +14,7 @@ import 'package:rexone_mobile/services/push_notification.service.dart';
 /// Media-download-specific notification UX (progress Live Activity + complete/fail).
 /// Platform plugins live in [PushNotificationService].
 class MediaDownloadNotificationService extends GetxService {
-  static final _liveActivityChannel = MethodChannel(
+  static MethodChannel get liveActivityChannel => MethodChannel(
     MediaDownloadConstants.liveActivityMethodChannel,
   );
 
@@ -30,7 +30,7 @@ class MediaDownloadNotificationService extends GetxService {
   @override
   void onClose() {
     if (Platform.isIOS) {
-      _liveActivityChannel.setMethodCallHandler(null);
+      liveActivityChannel.setMethodCallHandler(null);
     }
     super.onClose();
   }
@@ -63,7 +63,7 @@ class MediaDownloadNotificationService extends GetxService {
     );
 
     if (Platform.isIOS) {
-      _liveActivityChannel.setMethodCallHandler(_onLiveActivityMethodCall);
+      liveActivityChannel.setMethodCallHandler(_onLiveActivityMethodCall);
       await _drainPendingLiveActivityAction();
     }
   }
@@ -183,7 +183,7 @@ class MediaDownloadNotificationService extends GetxService {
 
   Future<void> _drainPendingLiveActivityAction() async {
     try {
-      final pending = await _liveActivityChannel.invokeMethod<dynamic>(
+      final pending = await liveActivityChannel.invokeMethod<dynamic>(
         MediaDownloadConstants.liveActivityMethodTakePending,
       );
       if (pending is! Map) return;

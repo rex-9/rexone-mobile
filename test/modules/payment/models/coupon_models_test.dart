@@ -172,6 +172,22 @@ void main() {
       expect(json[PaymentKeys.currency], 'usd');
       expect(json[PaymentKeys.coupon], isA<Map<String, dynamic>>());
     });
+
+    test('clamps negative coupon validation amounts and normalizes currency', () {
+      final validation = CouponValidationModel.fromJson({
+        'valid': true,
+        'discount_amount': -100,
+        'final_amount': -50,
+        'original_amount': 1000.0,
+        'currency': '  USD ',
+      });
+
+      expect(validation.discountAmount, equals(0));
+      expect(validation.finalAmount, equals(0));
+      expect(validation.originalAmount, equals(1000));
+      expect(validation.isFree, isTrue);
+      expect(validation.currency, equals('usd'));
+    });
   });
 
   group('UserCouponModel', () {

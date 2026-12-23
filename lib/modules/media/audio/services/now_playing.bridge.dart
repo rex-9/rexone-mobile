@@ -9,19 +9,20 @@ import 'package:rexone_mobile/config/config.dart';
 class NowPlayingBridge {
   const NowPlayingBridge._();
 
-  static final _channel = MethodChannel('${AppConfig.appSlug}/now_playing');
+  static MethodChannel get channel =>
+      MethodChannel('${AppConfig.appSlug}/now_playing');
 
   static Future<void> setPlaybackState({required bool playing}) async {
     if (!GetPlatform.isIOS) return;
     try {
-      await _channel.invokeMethod('setPlaybackState', {'playing': playing});
+      await channel.invokeMethod('setPlaybackState', {'playing': playing});
     } catch (_) {}
   }
 
   static Future<void> clear() async {
     if (!GetPlatform.isIOS) return;
     try {
-      await _channel.invokeMethod('clear');
+      await channel.invokeMethod('clear');
     } catch (_) {}
   }
 }

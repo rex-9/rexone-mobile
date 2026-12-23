@@ -1,6 +1,7 @@
 // lib/modules/auth/controllers/auth.controller.dart
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:get/get.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:rexone_mobile/config/config.dart';
@@ -61,6 +62,12 @@ class AuthController extends GetxController {
 
   bool _googleInitialized = false;
   bool _isGoogleSigningIn = false;
+
+  @visibleForTesting
+  bool get isGoogleSigningIn => _isGoogleSigningIn;
+
+  @visibleForTesting
+  Future<GoogleSignInAccount> Function()? authenticateWithGoogle;
 
   @override
   void onInit() {
@@ -424,49 +431,77 @@ class AuthController extends GetxController {
     }
   }
 
+  static final RegExp _googleBracketedStatusCode = RegExp(r'\[(\d+)\]');
+
+  static const List<String> _googleUserCancelPhrases = <String>[
+    'cancelled by user',
+    'canceled by user',
+    'cancelled by the user',
+    'canceled by the user',
+    'user canceled',
+    'user cancelled',
+    'sign-in was canceled',
+    'sign in was canceled',
+    'sign-in was cancelled',
+    'sign in was cancelled',
+  ];
+
+  static const List<String> _googleCancelErrorIndicators = <String>[
+    'reauth',
+    'developer',
+    'blocked',
+    'config',
+    'missing',
+    'failed',
+    'error',
+    'denied',
+    'invalid',
+    'network',
+    'timeout',
+    'unavailable',
+    'play services',
+    'no credential',
+    'matching credential',
+    'sha',
+    'token',
+    'client',
+  ];
+
   // Google Sign In (existing account signs straight in; a new account
   // gets a challenge token and must set a password to finish sign up).
-  bool _isTrueUserGoogleCancel(GoogleSignInException error) {
+  static bool isTrueUserGoogleCancel(GoogleSignInException error) {
     if (error.code != GoogleSignInExceptionCode.canceled) return false;
     final desc = (error.description ?? '').trim().toLowerCase();
     if (desc.isEmpty) return true;
-    const errorIndicators = <String>[
-      '[',
-      'reauth',
-      'developer',
-      'blocked',
-      'config',
-      'missing',
-      'failed',
-      'error',
-      'denied',
-      'invalid',
-      'network',
-      'timeout',
-      'unavailable',
-      'play services',
-      'no credential',
-      'sha',
-      'token',
-      'client',
-    ];
-    return !errorIndicators.any(desc.contains);
+
+    final hasNonCancelStatusCode = _googleBracketedStatusCode
+        .allMatches(desc)
+        .any((match) => match.group(1) != '16');
+    if (hasNonCancelStatusCode) return false;
+
+    if (_googleUserCancelPhrases.any(desc.contains)) return true;
+
+    return !_googleCancelErrorIndicators.any(desc.contains);
   }
 
   Future<void> signInWithGoogle() async {
     if (_isGoogleSigningIn) return;
     _isGoogleSigningIn = true;
     try {
-      final signIn = GoogleSignIn.instance;
-      if (!_googleInitialized) {
-        final serverClientId = AppConfig.googleServerClientId;
-        await signIn.initialize(
-          serverClientId: serverClientId.isEmpty ? null : serverClientId,
-        );
-        _googleInitialized = true;
+      final GoogleSignInAccount user;
+      if (authenticateWithGoogle != null) {
+        user = await authenticateWithGoogle!();
+      } else {
+        final signIn = GoogleSignIn.instance;
+        if (!_googleInitialized) {
+          final serverClientId = AppConfig.googleServerClientId;
+          await signIn.initialize(
+            serverClientId: serverClientId.isEmpty ? null : serverClientId,
+          );
+          _googleInitialized = true;
+        }
+        user = await signIn.authenticate();
       }
-
-      final user = await signIn.authenticate();
       String? googleToken = user.authentication.idToken;
       if (googleToken == null || googleToken.isEmpty) {
         const scopes = <String>['email', 'profile'];
@@ -517,7 +552,7 @@ class AuthController extends GetxController {
         AppSnackbar.error(response.error ?? response.message);
       }
     } on GoogleSignInException catch (e, stk) {
-      if (_isTrueUserGoogleCancel(e)) return;
+      if (isTrueUserGoogleCancel(e)) return;
       LogService.reportPlatformError(e, stk);
       AppSnackbar.error(
         AppLocales.auth.initial.googleFailure.tr,

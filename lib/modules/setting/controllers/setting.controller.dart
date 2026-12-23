@@ -1,12 +1,16 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:rexone_mobile/design/design.dart';
 import 'package:rexone_mobile/helpers/helpers.dart';
+import 'package:rexone_mobile/routes/server.routes.dart';
+import '../../../services/api.service.dart';
 import '../../../services/storage.service.dart';
 import '../../../locales/app_translations.dart';
 import 'package:rexone_mobile/constants/constants.dart';
+import '../../payment/services/iap.service.dart';
 
-/// Theme + locale settings, persisted with GetStorage.
+/// Theme + locale + public runtime settings, persisted with GetStorage.
 class SettingController extends GetxController {
   final StorageService _storage = Get.find();
 
@@ -14,6 +18,13 @@ class SettingController extends GetxController {
   var isDarkMode = false.obs; // true = dark, false = light
   var localeCode = 'en_US'.obs; // e.g. 'en_US', 'es_ES', 'my_MM'
   var appVersion = ''.obs; // e.g. '1.0.0'
+  final RxBool iapIosEnabled = false.obs;
+  final RxBool iapAndroidEnabled = false.obs;
+
+  PaymentRuntimeFlags _readPaymentRuntimeFlags() => PaymentRuntimeFlags(
+    iapIosEnabled: iapIosEnabled.value,
+    iapAndroidEnabled: iapAndroidEnabled.value,
+  );
 
   // ===== THEME MODE =====
   ThemeMode get themeMode =>
@@ -41,10 +52,63 @@ class SettingController extends GetxController {
   void onInit() {
     super.onInit();
     Get.addTranslations(AppTranslations().keys);
+    PaymentConfig.bindRuntimeFlags(_readPaymentRuntimeFlags);
     final savedTheme = _storage.getThemeName();
     isDarkMode.value = savedTheme == EThemePreference.dark.name;
     localeCode.value = _storage.getLocaleCode() ?? 'en_US';
     _loadAppVersion();
+    unawaited(refreshPublicSettings());
+  }
+
+  @override
+  void onClose() {
+    PaymentConfig.unbindRuntimeFlags(_readPaymentRuntimeFlags);
+    super.onClose();
+  }
+
+  /// Hydrates public runtime configuration from `GET /v1/settings/public`.
+  /// Safe defaults remain active while offline or before initial hydration.
+  Future<void> refreshPublicSettings() async {
+    if (!Get.isRegistered<ApiService>()) return;
+    try {
+      final response = await Get.find<ApiService>().get(
+        ServerRoutes.publicSettings,
+        showLoading: false,
+      );
+      if (response.statusCode == 200 && response.body is Map) {
+        final body = response.body as Map;
+        final payload = body['data'];
+        if (payload is Map) {
+          applyPublicSettings(Map<String, dynamic>.from(payload));
+        }
+      }
+    } catch (error) {
+      debugPrint('⚙️ [SettingController] public settings failed: $error');
+    }
+  }
+
+  /// Applies public runtime settings fetched from `GET /v1/settings/public`.
+  void applyPublicSettings(Map<String, dynamic>? data) {
+    if (data == null) return;
+
+    bool? parseBool(dynamic raw) {
+      if (raw is bool) return raw;
+      final text = raw?.toString().trim().toLowerCase();
+      if (text == 'true') return true;
+      if (text == 'false') return false;
+      return null;
+    }
+
+    final iosEnabled = parseBool(data[PaymentKeys.iapIosEnabled]);
+    if (iosEnabled != null) iapIosEnabled.value = iosEnabled;
+
+    final androidEnabled = parseBool(data[PaymentKeys.iapAndroidEnabled]);
+    if (androidEnabled != null) iapAndroidEnabled.value = androidEnabled;
+
+    if (PaymentConfig.enableInAppPurchases &&
+        Get.isRegistered<InAppPurchaseService>()) {
+      unawaited(Get.find<InAppPurchaseService>().ensureStoreInitialized());
+    }
   }
 
   // ===== APP VERSION =====

@@ -1,6 +1,5 @@
 // lib/modules/payment/services/iap.service.dart
 import 'dart:async';
-import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
@@ -13,8 +12,8 @@ import '../controllers/payment.controller.dart';
 import 'payment.service.dart';
 
 /// Service managing In-App Purchases for Google Play Store and Apple App Store.
-/// Pluggable and silent: if [PaymentConfig.enableInAppPurchases] is false,
-/// no store initialization or listeners occur.
+/// Runtime-driven via Core `GET /v1/settings/public`: if [PaymentConfig.enableInAppPurchases]
+/// is false for the current platform, no store initialization or listeners occur.
 class InAppPurchaseService extends GetxService {
   late final PaymentService _paymentService;
   InAppPurchase? _iapInstance;
@@ -23,8 +22,10 @@ class InAppPurchaseService extends GetxService {
   StreamSubscription<List<PurchaseDetails>>? _subscription;
   final RxBool isStoreAvailable = false.obs;
   final RxBool isPurchasing = false.obs;
+  final RxBool isRestoring = false.obs;
+  final Set<String> _verifyingTransactionKeys = <String>{};
   String? _currentPurchasingProductId;
-  String? _currentPurchasingCouponCode;
+  int _restoredReceiptsInSession = 0;
 
   @visibleForTesting
   void setInAppPurchaseInstance(InAppPurchase instance) {
@@ -36,36 +37,98 @@ class InAppPurchaseService extends GetxService {
     super.onInit();
     _paymentService = Get.find<PaymentService>();
     if (PaymentConfig.enableInAppPurchases) {
-      _initStore();
+      unawaited(ensureStoreInitialized());
     }
   }
 
   @override
   void onClose() {
     _subscription?.cancel();
+    _subscription = null;
+    _verifyingTransactionKeys.clear();
     super.onClose();
   }
 
-  Future<void> _initStore() async {
+  /// Lazily initializes the store connection and attaches the purchase stream
+  /// listener once IAP is enabled by runtime settings.
+  Future<bool> ensureStoreInitialized() async {
+    if (!PaymentConfig.enableInAppPurchases) {
+      return false;
+    }
+    if (_subscription != null && isStoreAvailable.value) {
+      return true;
+    }
     try {
       final available = await _inAppPurchase.isAvailable();
       isStoreAvailable.value = available;
-      if (!available) return;
+      if (!available) return false;
 
-      _subscription = _inAppPurchase.purchaseStream.listen(
+      _subscription ??= _inAppPurchase.purchaseStream.listen(
         _onPurchaseStream,
         onError: (dynamic error) {
           debugPrint('🛒 [IAP] Purchase stream error: $error');
           isPurchasing.value = false;
+          _currentPurchasingProductId = null;
         },
       );
+      return true;
     } catch (e) {
       debugPrint('🛒 [IAP] Failed to initialize store: $e');
       isStoreAvailable.value = false;
+      return false;
     }
   }
 
-  Future<void> _onPurchaseStream(List<PurchaseDetails> purchaseDetailsList) async {
+  String? _currentApplicationUserName() {
+    if (!Get.isRegistered<AuthController>()) return null;
+    final userId = Get.find<AuthController>().currentUser.value?.id.trim();
+    if (userId == null || userId.isEmpty) return null;
+    return userId;
+  }
+
+  /// Pre-fetches localized [ProductDetails] from App Store / Google Play.
+  /// Returns `null` when IAP is disabled or the store cannot be queried.
+  Future<Map<String, ProductDetails>?> queryStoreProducts(
+    Set<String> storeProductIds,
+  ) async {
+    if (!PaymentConfig.enableInAppPurchases || storeProductIds.isEmpty) {
+      return null;
+    }
+
+    final ready = await ensureStoreInitialized();
+    if (!ready) return null;
+
+    try {
+      final response = await _inAppPurchase.queryProductDetails(
+        storeProductIds,
+      );
+      if (response.error != null) {
+        debugPrint('🛒 [IAP] Store product query error: ${response.error}');
+        return null;
+      }
+
+      final detailsBySku = <String, ProductDetails>{};
+      for (final details in response.productDetails) {
+        detailsBySku[details.id] = details;
+      }
+      return detailsBySku;
+    } catch (e) {
+      debugPrint('🛒 [IAP] Failed to query store products: $e');
+      return null;
+    }
+  }
+
+  String _transactionKeyFor(PurchaseDetails purchase) {
+    final purchaseId = purchase.purchaseID?.trim();
+    final identifier = (purchaseId != null && purchaseId.isNotEmpty)
+        ? purchaseId
+        : purchase.verificationData.serverVerificationData;
+    return '${purchase.productID}:$identifier';
+  }
+
+  Future<void> _onPurchaseStream(
+    List<PurchaseDetails> purchaseDetailsList,
+  ) async {
     for (final purchase in purchaseDetailsList) {
       switch (purchase.status) {
         case PurchaseStatus.pending:
@@ -73,7 +136,13 @@ class InAppPurchaseService extends GetxService {
           break;
 
         case PurchaseStatus.purchased:
+          await _handlePurchased(purchase);
+          break;
+
         case PurchaseStatus.restored:
+          if (!_verifyingTransactionKeys.contains(_transactionKeyFor(purchase))) {
+            _restoredReceiptsInSession++;
+          }
           await _handlePurchased(purchase);
           break;
 
@@ -100,20 +169,30 @@ class InAppPurchaseService extends GetxService {
   }
 
   Future<void> _handlePurchased(PurchaseDetails purchase) async {
+    final transactionKey = _transactionKeyFor(purchase);
+    if (!_verifyingTransactionKeys.add(transactionKey)) {
+      return;
+    }
+
     try {
-      final isIos = Platform.isIOS;
-      final provider = isIos ? PaymentProviders.appStore : PaymentProviders.googlePlay;
-      final productId = _currentPurchasingProductId ?? purchase.productID;
+      final isIos = PaymentConfig.isIos;
+      final provider = isIos
+          ? PaymentProviders.appStore
+          : PaymentProviders.googlePlay;
+      final isRestored = purchase.status == PurchaseStatus.restored;
 
       final body = <String, dynamic>{
         PaymentKeys.provider: provider,
-        PaymentKeys.productId: productId,
+        PaymentKeys.storeProductId: purchase.productID,
         PaymentKeys.transactionId: purchase.purchaseID,
       };
 
-      if (_currentPurchasingCouponCode != null &&
-          _currentPurchasingCouponCode!.isNotEmpty) {
-        body[PaymentKeys.couponCode] = _currentPurchasingCouponCode;
+      // Include internal product UUID only for foreground purchases started in-app.
+      // Restored or interrupted transactions resolve cleanly on Core via store_product_id.
+      if (!isRestored &&
+          _currentPurchasingProductId != null &&
+          _currentPurchasingProductId!.isNotEmpty) {
+        body[PaymentKeys.productId] = _currentPurchasingProductId;
       }
 
       if (isIos) {
@@ -156,62 +235,92 @@ class InAppPurchaseService extends GetxService {
       debugPrint('🛒 [IAP] Exception verifying purchase: $e');
       AppSnackbar.error(AppLocales.payment.iap.verifyFailed.tr);
     } finally {
-      isPurchasing.value = false;
-      _currentPurchasingProductId = null;
-      _currentPurchasingCouponCode = null;
+      _verifyingTransactionKeys.remove(transactionKey);
+      if (_verifyingTransactionKeys.isEmpty) {
+        isPurchasing.value = false;
+        _currentPurchasingProductId = null;
+      }
     }
   }
 
   /// Initiates an in-app purchase for the given product.
-  Future<bool> buyProduct(ProductModel product, {String? couponCode}) async {
+  Future<bool> buyProduct(ProductModel product) async {
+    if (isPurchasing.value) return false;
+
     if (!PaymentConfig.enableInAppPurchases) {
       AppSnackbar.error(AppLocales.payment.iap.disabled.tr);
       return false;
     }
 
-    if (!isStoreAvailable.value) {
-      final available = await _inAppPurchase.isAvailable();
-      isStoreAvailable.value = available;
-      if (!available) {
+    if (product.recurring &&
+        Get.isRegistered<PaymentController>() &&
+        Get.find<PaymentController>().hasActiveAccountSubscription) {
+      AppSnackbar.info(AppLocales.payment.iap.activeSubscriptionExists.tr);
+      return false;
+    }
+
+    isPurchasing.value = true;
+    _currentPurchasingProductId = product.id;
+
+    try {
+      final ready = await ensureStoreInitialized();
+      if (!ready) {
+        isPurchasing.value = false;
+        _currentPurchasingProductId = null;
         AppSnackbar.error(AppLocales.payment.iap.storeUnavailable.tr);
         return false;
       }
-    }
 
-    final storeProductId = product.storeId ?? product.id;
-    isPurchasing.value = true;
-    _currentPurchasingProductId = product.id;
-    _currentPurchasingCouponCode = couponCode;
+      final storeProductId = product.storeId;
+      if (storeProductId == null || storeProductId.isEmpty) {
+        isPurchasing.value = false;
+        _currentPurchasingProductId = null;
+        AppSnackbar.error(
+          AppLocales.payment.iap.productNotFound.trParams({'id': product.id}),
+        );
+        return false;
+      }
 
-    try {
-      final response = await _inAppPurchase.queryProductDetails({storeProductId});
+      final response = await _inAppPurchase.queryProductDetails({
+        storeProductId,
+      });
       if (response.notFoundIDs.contains(storeProductId) ||
           response.productDetails.isEmpty) {
         isPurchasing.value = false;
         _currentPurchasingProductId = null;
-        _currentPurchasingCouponCode = null;
         AppSnackbar.error(
-          AppLocales.payment.iap.productNotFound.trParams({'id': storeProductId}),
+          AppLocales.payment.iap.productNotFound.trParams({
+            'id': storeProductId,
+          }),
         );
         return false;
       }
 
       final productDetails = response.productDetails.first;
-      final purchaseParam = PurchaseParam(productDetails: productDetails);
+      final purchaseParam = PurchaseParam(
+        productDetails: productDetails,
+        applicationUserName: _currentApplicationUserName(),
+      );
 
-      if (product.recurring) {
-        return await _inAppPurchase.buyNonConsumable(
+      final bool launched;
+      if (!product.recurring && product.consumable) {
+        launched = await _inAppPurchase.buyConsumable(
           purchaseParam: purchaseParam,
         );
       } else {
-        return await _inAppPurchase.buyConsumable(
+        launched = await _inAppPurchase.buyNonConsumable(
           purchaseParam: purchaseParam,
         );
       }
+
+      if (!launched) {
+        isPurchasing.value = false;
+        _currentPurchasingProductId = null;
+      }
+      return launched;
     } catch (e) {
       isPurchasing.value = false;
       _currentPurchasingProductId = null;
-      _currentPurchasingCouponCode = null;
       AppSnackbar.error(
         AppLocales.payment.iap.initiateFailed.trParams({'error': e.toString()}),
       );
@@ -221,20 +330,63 @@ class InAppPurchaseService extends GetxService {
 
   /// Restores previous purchases for the signed-in store account.
   Future<void> restorePurchases() async {
+    if (isRestoring.value) return;
+
     if (!PaymentConfig.enableInAppPurchases) {
       AppSnackbar.error(AppLocales.payment.iap.disabled.tr);
       return;
     }
 
+    isRestoring.value = true;
+    _restoredReceiptsInSession = 0;
+
     try {
-      isPurchasing.value = true;
-      await _inAppPurchase.restorePurchases();
+      final ready = await ensureStoreInitialized();
+      if (!ready) {
+        AppSnackbar.error(AppLocales.payment.iap.storeUnavailable.tr);
+        return;
+      }
+
+      await _inAppPurchase.restorePurchases(
+        applicationUserName: _currentApplicationUserName(),
+      );
+
+      final paymentController = Get.isRegistered<PaymentController>()
+          ? Get.find<PaymentController>()
+          : null;
+      if (_restoredReceiptsInSession == 0 && paymentController != null) {
+        final hadAccountSub =
+            paymentController.currentAccountSubscription != null;
+        await paymentController.fetchData();
+        if (paymentController.currentAccountSubscription != null ||
+            hadAccountSub) {
+          if (Get.isRegistered<AuthController>()) {
+            await Get.find<AuthController>().getCurrentUser();
+          }
+          AppSnackbar.info(AppLocales.payment.iap.accountSubscriptionSynced.tr);
+          return;
+        }
+      }
+
       AppSnackbar.info(AppLocales.payment.iap.restoringPurchases.tr);
     } catch (e) {
-      isPurchasing.value = false;
-      AppSnackbar.error(
-        AppLocales.payment.iap.restoreFailed.trParams({'error': e.toString()}),
-      );
+      final paymentController = Get.isRegistered<PaymentController>()
+          ? Get.find<PaymentController>()
+          : null;
+      if (paymentController != null &&
+          paymentController.currentAccountSubscription != null) {
+        if (Get.isRegistered<AuthController>()) {
+          await Get.find<AuthController>().getCurrentUser();
+        }
+        await paymentController.fetchData();
+        AppSnackbar.info(AppLocales.payment.iap.accountSubscriptionSynced.tr);
+      } else {
+        AppSnackbar.error(
+          AppLocales.payment.iap.restoreFailed.trParams({'error': e.toString()}),
+        );
+      }
+    } finally {
+      isRestoring.value = false;
     }
   }
 }

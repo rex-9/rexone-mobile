@@ -1,4 +1,5 @@
 import 'package:rexone_mobile/constants/constants.dart';
+import 'package:rexone_mobile/helpers/helpers.dart';
 
 class UserCouponModel {
   final String id;
@@ -43,16 +44,18 @@ class UserCouponModel {
       productId: json[PaymentKeys.productId]?.toString() ?? '',
       paymentId: json[PaymentKeys.paymentId]?.toString() ?? '',
       paymentType: json[PaymentKeys.paymentType]?.toString() ?? PaymentTypes.purchase,
-      discountAmount: json[PaymentKeys.discountAmount] is int
-          ? json[PaymentKeys.discountAmount] as int
-          : int.tryParse(json[PaymentKeys.discountAmount]?.toString() ?? '0') ?? 0,
-      originalAmount: json[PaymentKeys.originalAmount] is int
-          ? json[PaymentKeys.originalAmount] as int
-          : int.tryParse(json[PaymentKeys.originalAmount]?.toString() ?? '0') ?? 0,
-      finalAmount: json[PaymentKeys.finalAmount] is int
-          ? json[PaymentKeys.finalAmount] as int
-          : int.tryParse(json[PaymentKeys.finalAmount]?.toString() ?? '0') ?? 0,
-      currency: json[PaymentKeys.currency]?.toString() ?? 'usd',
+      discountAmount: MoneyHelper.parseNonNegativeMinor(
+        json[PaymentKeys.discountAmount],
+      ),
+      originalAmount: MoneyHelper.parseNonNegativeMinor(
+        json[PaymentKeys.originalAmount],
+      ),
+      finalAmount: MoneyHelper.parseNonNegativeMinor(
+        json[PaymentKeys.finalAmount],
+      ),
+      currency: MoneyHelper.normalizeCurrency(
+        json[PaymentKeys.currency]?.toString() ?? PaymentCurrencies.usd,
+      ),
       couponCode: json[PaymentKeys.couponCode]?.toString(),
       couponTitle: json[PaymentKeys.couponTitle]?.toString(),
       userEmail: json[PaymentKeys.userEmail]?.toString(),

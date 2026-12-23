@@ -516,6 +516,19 @@ class FakePaymentService extends PaymentService {
   int? lastGetProductsLimit;
   String? lastGetProductsSearch;
   bool? lastGetProductsRecurring;
+  String? lastGetProductsProvider;
+  Map<String, dynamic>? lastVerifyBody;
+  ApiResponse<Map<String, dynamic>>? verifyResponse;
+  int createCheckoutCalls = 0;
+  int cancelSubscriptionCalls = 0;
+  int resumeSubscriptionCalls = 0;
+  int verifyInAppPurchaseCalls = 0;
+  Completer<void>? createCheckoutCompleter;
+  Completer<void>? cancelSubscriptionCompleter;
+  Completer<void>? resumeSubscriptionCompleter;
+  Completer<void>? verifyCompleter;
+  Object? createCheckoutError;
+  Object? resumeSubscriptionError;
 
   @override
   void onInit() {}
@@ -526,18 +539,41 @@ class FakePaymentService extends PaymentService {
     int? limit,
     String? search,
     bool? recurring,
+    String? provider,
     bool showLoading = false,
   }) async {
     lastGetProductsPage = page;
     lastGetProductsLimit = limit;
     lastGetProductsSearch = search;
     lastGetProductsRecurring = recurring;
+    lastGetProductsProvider = provider;
     return productsResponse ??
         const PaginatedResponse<ProductModel>(
           records: [],
           message: 'OK',
           statusCode: 200,
           success: true,
+        );
+  }
+
+  @override
+  Future<ApiResponse<Map<String, dynamic>>> verifyInAppPurchase(
+    Map<String, dynamic> body,
+  ) async {
+    verifyInAppPurchaseCalls++;
+    lastVerifyBody = Map<String, dynamic>.from(body);
+    final pending = verifyCompleter;
+    if (pending != null && !pending.isCompleted) {
+      await pending.future;
+    }
+    return verifyResponse ??
+        ApiResponse.success(
+          message: 'Purchase verified',
+          statusCode: 200,
+          data: {
+            'verified': true,
+            PaymentKeys.provider: body[PaymentKeys.provider],
+          },
         );
   }
 
@@ -590,7 +626,15 @@ class FakePaymentService extends PaymentService {
   Future<ApiResponse<Map<String, dynamic>>> createCheckout(
     CreateCheckoutRequest request,
   ) async {
+    createCheckoutCalls++;
     lastCheckoutRequest = request;
+    final pending = createCheckoutCompleter;
+    if (pending != null && !pending.isCompleted) {
+      await pending.future;
+    }
+    if (createCheckoutError != null) {
+      throw createCheckoutError!;
+    }
     return checkoutResponse ??
         ApiResponse.success(
           message: 'Checkout created',
@@ -620,6 +664,11 @@ class FakePaymentService extends PaymentService {
 
   @override
   Future<ApiResponse<SubscriptionModel>> cancelSubscription(String id) async {
+    cancelSubscriptionCalls++;
+    final pending = cancelSubscriptionCompleter;
+    if (pending != null && !pending.isCompleted) {
+      await pending.future;
+    }
     return cancelResponse ??
         ApiResponse.success(
           message: 'Subscription canceled',
@@ -630,6 +679,14 @@ class FakePaymentService extends PaymentService {
 
   @override
   Future<ApiResponse<SubscriptionModel>> resumeSubscription(String id) async {
+    resumeSubscriptionCalls++;
+    final pending = resumeSubscriptionCompleter;
+    if (pending != null && !pending.isCompleted) {
+      await pending.future;
+    }
+    if (resumeSubscriptionError != null) {
+      throw resumeSubscriptionError!;
+    }
     return resumeResponse ??
         ApiResponse.success(
           message: 'Subscription resumed',
@@ -797,9 +854,6 @@ class FakeSpeechService extends GetxService
 
   @override
   bool get isBusy => isListenSessionActive || isPlaying.value;
-
-  @override
-  Future<void> Function()? beforeTtsPlayback;
 
   SocketMessage? lastSpeechEvent;
   ESpeechEventType? lastSpeechEventType;

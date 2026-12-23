@@ -1,5 +1,6 @@
 // lib/locales/app_translations.dart
 import 'package:get/get.dart';
+import 'package:rexone_mobile/config/config.dart';
 import 'app_locales.dart';
 
 /// Mirrors the web client's locales (en / my in `src/locales/*.json`).
@@ -8,13 +9,19 @@ class AppTranslations extends Translations {
   static const supportedLocales = {'en_US': 'English', 'my_MM': 'မြန်မာ'};
 
   static Map<String, Map<String, String>>? _cachedKeys;
+  static String? _cachedAppName;
 
   static String translate(
     String key, {
     String? localeCode,
     Map<String, String> params = const {},
   }) {
-    final map = _cachedKeys ??= AppTranslations().keys;
+    final appName = AppConfig.appName;
+    if (_cachedAppName != appName || _cachedKeys == null) {
+      _cachedKeys = _buildKeys(appName);
+      _cachedAppName = appName;
+    }
+    final map = _cachedKeys!;
     final normalized = (localeCode ?? Get.locale?.languageCode ?? 'en')
         .trim()
         .toLowerCase();
@@ -30,11 +37,13 @@ class AppTranslations extends Translations {
   }
 
   @override
-  Map<String, Map<String, String>> get keys => {
+  Map<String, Map<String, String>> get keys => _buildKeys(AppConfig.appName);
+
+  static Map<String, Map<String, String>> _buildKeys(String appName) => {
     'en_US': {
       // Common
       AppLocales.common.home: 'Home',
-      AppLocales.common.welcomeHome: 'Welcome to RexOne!',
+      AppLocales.common.welcomeHome: 'Welcome to $appName!',
       AppLocales.common.loading: 'Loading...',
       AppLocales.common.signOut: 'Sign Out',
       AppLocales.common.goBack: 'Go Back',
@@ -72,7 +81,7 @@ class AppTranslations extends Translations {
           'Your session was replaced by a newer sign in on this platform.',
 
       // Auth Initial
-      AppLocales.auth.initial.title: '✨ Welcome to RexOne ✨',
+      AppLocales.auth.initial.title: '✨ Welcome to $appName ✨',
       AppLocales.auth.initial.subtitle:
           'Support dreams or make yours come true',
       AppLocales.auth.initial.continueWithGoogle: 'Continue with Google',
@@ -225,7 +234,7 @@ class AppTranslations extends Translations {
       // Feedback
       AppLocales.feedback.title: 'Share Your Feedback',
       AppLocales.feedback.description:
-          'We value your thoughts and ideas to help improve RexOne.',
+          'We value your thoughts and ideas to help improve $appName.',
       AppLocales.feedback.rateExperience: 'Rate your experience (1 - 10)',
       AppLocales.feedback.tellUsMore: "What's on your mind?",
       AppLocales.feedback.placeholder:
@@ -272,6 +281,20 @@ class AppTranslations extends Translations {
       AppLocales.payment.resumeFailed: 'Failed to resume subscription',
       AppLocales.payment.couponValidationFailed:
           'Failed to validate coupon: @error',
+      AppLocales.payment.manageAppStoreRenewal:
+          'Manage renewal in App Store settings.',
+      AppLocales.payment.manageGooglePlayRenewal:
+          'Manage renewal in Google Play settings.',
+      AppLocales.payment.activePlanTitle: 'Active Plan',
+      AppLocales.payment.subscribedViaWeb: 'Subscribed via Web',
+      AppLocales.payment.includedInActivePlan: 'Included in your active plan',
+      AppLocales.payment.unlocked: 'Unlocked',
+      AppLocales.payment.expiring: 'Expiring',
+      AppLocales.payment.renewsOn: 'Renews on @date',
+      AppLocales.payment.accessUntil: 'Access remains active until @date',
+      AppLocales.payment.endOfPeriod: 'end of period',
+      AppLocales.payment.cancelAutoRenewal: 'Cancel auto-renewal',
+      AppLocales.payment.buyNow: 'Buy Now',
 
       // Payment - IAP
       AppLocales.payment.iap.failed: 'In-app purchase failed',
@@ -292,6 +315,16 @@ class AppTranslations extends Translations {
           'Failed to restore purchases: @error',
       AppLocales.payment.iap.serviceUnavailable:
           'In-app purchases service is not available',
+      AppLocales.payment.iap.restorePurchases: 'Restore Purchases',
+      AppLocales.payment.iap.payWithAppStore: 'Pay with App Store',
+      AppLocales.payment.iap.payWithGooglePlay: 'Pay with Google Play',
+      AppLocales.payment.iap.payWithCardOrWeb: 'Pay with Card / Web Checkout',
+      AppLocales.payment.iap.manageInAppStore: 'Manage in App Store',
+      AppLocales.payment.iap.manageInGooglePlay: 'Manage in Google Play',
+      AppLocales.payment.iap.activeSubscriptionExists:
+          'Your account already has an active subscription.',
+      AppLocales.payment.iap.accountSubscriptionSynced:
+          'Your active subscription is synced with your account.',
 
       // User
       AppLocales.user.profile: 'User Profile',
@@ -335,13 +368,13 @@ class AppTranslations extends Translations {
       AppLocales.notification.deleteConfirm:
           'Are you sure you want to delete this notification? This action cannot be undone.',
       AppLocales.notification.failedToLoad: 'Failed to load notifications',
-      AppLocales.notification.webOnlyTitle: 'Available on RexOne Web',
+      AppLocales.notification.webOnlyTitle: 'Available on $appName Web',
       AppLocales.notification.webOnlyMessage:
-          'This change is managed in the RexOne Web admin portal. View it there for full details.',
+          'This change is managed in the $appName Web admin portal. View it there for full details.',
       AppLocales.notification.webOnlyConfirm: 'Understood',
       AppLocales.notification.externalTitle: 'Open external website?',
       AppLocales.notification.externalMessage:
-          'This link will leave RexOne and open in your browser.',
+          'This link will leave $appName and open in your browser.',
       AppLocales.notification.externalConfirm: 'Open website',
       AppLocales.notification.openLink: 'Open Link',
       AppLocales.notification.readMore: 'Read more',
@@ -446,7 +479,7 @@ class AppTranslations extends Translations {
     'my_MM': {
       // Common
       AppLocales.common.home: 'ပင်မ',
-      AppLocales.common.welcomeHome: 'RexOne မှ ကြိုဆိုပါတယ်!',
+      AppLocales.common.welcomeHome: '$appName မှ ကြိုဆိုပါတယ်!',
       AppLocales.common.loading: 'လုပ်ဆောင်နေဆဲ...',
       AppLocales.common.signOut: 'ထွက်မည်',
       AppLocales.common.goBack: 'နောက်သို့',
@@ -486,7 +519,7 @@ class AppTranslations extends Translations {
           'ဤစက်ပေါ်တွင် အသစ်ဝင်ရောက်မှုကြောင့် session အစားထိုးခံရပါသည်။',
 
       // Auth Initial
-      AppLocales.auth.initial.title: '✨ RexOne မှ ကြိုဆိုပါသည် ✨',
+      AppLocales.auth.initial.title: '✨ $appName မှ ကြိုဆိုပါသည် ✨',
       AppLocales.auth.initial.subtitle: 'အိပ်မက်များကို အကောင်အထည်ဖော်လိုက်ပါ',
       AppLocales.auth.initial.continueWithGoogle: 'Google ဖြင့် ဆက်ရန်',
       AppLocales.auth.initial.or: 'သို့မဟုတ်',
@@ -638,7 +671,7 @@ class AppTranslations extends Translations {
       // Feedback
       AppLocales.feedback.title: 'အကြံပြုချက်',
       AppLocales.feedback.description:
-          'RexOne ပိုမိုကောင်းမွန်စေရန် သင့်အကြံပြုချက်ကို ကြိုဆိုပါသည်။',
+          '$appName ပိုမိုကောင်းမွန်စေရန် သင့်အကြံပြုချက်ကို ကြိုဆိုပါသည်။',
       AppLocales.feedback.rateExperience: 'အဆင့်သတ်မှတ်ပါ (၁ - ၁၀)',
       AppLocales.feedback.tellUsMore: 'သင့်အကြံပြုချက် ရေးပါ',
       AppLocales.feedback.placeholder:
@@ -688,6 +721,22 @@ class AppTranslations extends Translations {
       AppLocales.payment.resumeFailed: 'စာရင်းသွင်းမှု ပြန်စရန် မအောင်မြင်ပါ',
       AppLocales.payment.couponValidationFailed:
           'ကူပွန် စစ်ဆေးရန် မအောင်မြင်ပါ: @error',
+      AppLocales.payment.manageAppStoreRenewal:
+          'သက်တမ်းတိုးခြင်းကို App Store ဆက်တင်များတွင် စီမံပါ။',
+      AppLocales.payment.manageGooglePlayRenewal:
+          'သက်တမ်းတိုးခြင်းကို Google Play ဆက်တင်များတွင် စီမံပါ။',
+      AppLocales.payment.activePlanTitle: 'လက်ရှိအစီအစဉ်',
+      AppLocales.payment.subscribedViaWeb: 'ဝဘ်မှ စာရင်းသွင်းထားသည်',
+      AppLocales.payment.includedInActivePlan:
+          'သင့်လက်ရှိအစီအစဉ်တွင် ပါဝင်ပြီးဖြစ်သည်',
+      AppLocales.payment.unlocked: 'ဖွင့်ထားပြီး',
+      AppLocales.payment.expiring: 'သက်တမ်းကုန်တော့မည်',
+      AppLocales.payment.renewsOn: '@date တွင် သက်တမ်းတိုးမည်',
+      AppLocales.payment.accessUntil: '@date အထိ ဆက်လက်အသုံးပြုနိုင်ပါသည်',
+      AppLocales.payment.endOfPeriod: 'ကာလအကုန်',
+      AppLocales.payment.cancelAutoRenewal:
+          'အလိုအလျောက် သက်တမ်းတိုး ပယ်ဖျက်မည်',
+      AppLocales.payment.buyNow: 'ယခု ဝယ်ယူမည်',
 
       // Payment - IAP
       AppLocales.payment.iap.failed: 'အက်ပ်တွင်း ဝယ်ယူမှု မအောင်မြင်ပါ',
@@ -709,6 +758,19 @@ class AppTranslations extends Translations {
           'ဝယ်ယူမှုများ ပြန်လည်ရယူရန် မအောင်မြင်ပါ: @error',
       AppLocales.payment.iap.serviceUnavailable:
           'အက်ပ်တွင်း ဝယ်ယူမှု ဝန်ဆောင်မှုကို အသုံးပြု၍ မရပါ',
+      AppLocales.payment.iap.restorePurchases:
+          'ဝယ်ယူမှုများ ပြန်လည်ရယူမည်',
+      AppLocales.payment.iap.payWithAppStore: 'App Store ဖြင့် ငွေပေးချေမည်',
+      AppLocales.payment.iap.payWithGooglePlay:
+          'Google Play ဖြင့် ငွေပေးချေမည်',
+      AppLocales.payment.iap.payWithCardOrWeb:
+          'ကတ် သို့မဟုတ် ဝဘ်ဖြင့် ငွေပေးချေမည်',
+      AppLocales.payment.iap.manageInAppStore: 'App Store တွင် စီမံမည်',
+      AppLocales.payment.iap.manageInGooglePlay: 'Google Play တွင် စီမံမည်',
+      AppLocales.payment.iap.activeSubscriptionExists:
+          'သင့်အကောင့်တွင် အသုံးပြုဆဲ စာရင်းသွင်းမှု ရှိပြီးသားဖြစ်ပါသည်။',
+      AppLocales.payment.iap.accountSubscriptionSynced:
+          'သင့်အသုံးပြုဆဲ စာရင်းသွင်းမှုကို အကောင့်နှင့် ချိတ်ဆက်ပြီးပါပြီ။',
 
       // User
       AppLocales.user.profile: 'ပရိုဖိုင်',
@@ -752,13 +814,13 @@ class AppTranslations extends Translations {
       AppLocales.notification.deleteConfirm:
           'ဤအသိပေးချက်ကို ဖျက်ရန် သေချာပါသလား? ဤလုပ်ဆောင်ချက်ကို ပြန်ပြင်၍မရပါ။',
       AppLocales.notification.failedToLoad: 'အသိပေးချက်များ ရယူ၍မရပါ',
-      AppLocales.notification.webOnlyTitle: 'RexOne Web တွင် ရနိုင်သည်',
+      AppLocales.notification.webOnlyTitle: '$appName Web တွင် ရနိုင်သည်',
       AppLocales.notification.webOnlyMessage:
-          'ဤအပြောင်းအလဲကို RexOne Web admin portal တွင် စီမံထားသည်။ အသေးစိတ်ကို ထိုနေရာတွင် ကြည့်ပါ။',
+          'ဤအပြောင်းအလဲကို $appName Web admin portal တွင် စီမံထားသည်။ အသေးစိတ်ကို ထိုနေရာတွင် ကြည့်ပါ။',
       AppLocales.notification.webOnlyConfirm: 'နားလည်ပါပြီ',
       AppLocales.notification.externalTitle: 'ပြင်ပ ဝဘ်ဆိုက်ကို ဖွင့်မလား?',
       AppLocales.notification.externalMessage:
-          'ဤလင့်ခ်သည် RexOne မှထွက်ပြီး browser တွင် ဖွင့်ပါမည်။',
+          'ဤလင့်ခ်သည် $appName မှထွက်ပြီး browser တွင် ဖွင့်ပါမည်။',
       AppLocales.notification.externalConfirm: 'ဝဘ်ဆိုက် ဖွင့်မည်',
       AppLocales.notification.openLink: 'လင့်ခ်ဖွင့်ရန်',
       AppLocales.notification.readMore: 'ပိုမိုဖတ်ရှုရန်',

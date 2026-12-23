@@ -100,6 +100,8 @@ RexOne Mobile resolves configuration at compile time using `--dart-define=APP_EN
 - **Staging / UAT**: `flutter run --dart-define=APP_ENV=.env.uat`
 - **Production**: `flutter run --dart-define=APP_ENV=.env.prod`
 
+Display branding (`APP_NAME`, default `AppConfig.defaultAppName`) is decoupled from technical identifiers (`APP_SLUG`, default `AppConfig.defaultAppSlug`). Updating `APP_NAME` refreshes UI titles and translations without altering the Drift offline database name, auth storage seed, AES offline media salt and directory, native MethodChannels, or deep-link scheme.
+
 > [!WARNING]
 > **Dev & Prod Physical Device Overwrite Behavior**:
 > Both local Development (`.env.dev`) and Production (`.env.prod`) compile under the primary base package ID (`<com.company.app>`).

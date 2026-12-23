@@ -7,6 +7,7 @@ class AppConstants {
   // ===== ENVIRONMENT KEYS =====
   static const envKey = 'APP_ENV';
   static String get nameKey => 'APP_NAME';
+  static String get slugKey => 'APP_SLUG';
   static String get versionKey => 'APP_VERSION';
   static String get apiBaseUrlKey => 'API_BASE_URL';
   static String get googleServerClientIdKey => 'GOOGLE_SERVER_CLIENT_ID';

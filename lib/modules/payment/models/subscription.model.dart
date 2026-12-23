@@ -1,5 +1,7 @@
 // lib/modules/payment/models/subscription.model.dart
 import 'package:rexone_mobile/constants/constants.dart';
+import 'package:rexone_mobile/helpers/helpers.dart';
+import 'product.model.dart';
 
 class SubscriptionModel {
   final String id;
@@ -23,6 +25,7 @@ class SubscriptionModel {
   final bool canceled;
   final bool scheduledForCancellation;
   final String? productName;
+  final ProductModel? product;
   final String? price;
   final String? periodLabel;
 
@@ -48,6 +51,7 @@ class SubscriptionModel {
     required this.canceled,
     required this.scheduledForCancellation,
     this.productName,
+    this.product,
     this.price,
     this.periodLabel,
   });
@@ -56,11 +60,37 @@ class SubscriptionModel {
     final status = json[PaymentKeys.status]?.toString() ?? '';
     final canceledAt = json[PaymentKeys.canceledAt]?.toString();
     final endedAt = json[PaymentKeys.endedAt]?.toString();
-    final active = json[PaymentKeys.active] == true || status == 'active';
-    final scheduled = canceledAt != null && endedAt == null && active;
+    final active =
+        json[PaymentKeys.active] == true ||
+        status == SubscriptionStatuses.active ||
+        status == SubscriptionStatuses.trialing;
+    final cancelAtPeriodEnd = json[PaymentKeys.cancelAtPeriodEnd] == true;
+    final scheduled =
+        json[PaymentKeys.scheduledForCancellation] == true ||
+        cancelAtPeriodEnd ||
+        (canceledAt != null && endedAt == null && active);
 
     final subId = json[PaymentKeys.providerSubscriptionId]?.toString() ?? '';
     final priceId = json[PaymentKeys.providerPriceId]?.toString() ?? '';
+    final nestedProduct = json[PaymentKeys.product] is Map
+        ? ProductModel.fromJson(
+            Map<String, dynamic>.from(json[PaymentKeys.product] as Map),
+          )
+        : null;
+    final rawProductName = json[PaymentKeys.productName]?.toString().trim();
+    final resolvedProductName =
+        (rawProductName != null && rawProductName.isNotEmpty)
+        ? rawProductName
+        : (nestedProduct != null && nestedProduct.name.trim().isNotEmpty)
+        ? nestedProduct.name.trim()
+        : null;
+
+    final parsedQuantity = MoneyHelper.parseNonNegativeMinor(
+      json[PaymentKeys.quantity],
+    );
+    final parsedIntervalCount = MoneyHelper.parseNonNegativeMinor(
+      json[PaymentKeys.intervalCount],
+    );
 
     return SubscriptionModel(
       id: json[ApiKeys.id]?.toString() ?? '',
@@ -70,27 +100,45 @@ class SubscriptionModel {
       providerLabel: json[PaymentKeys.providerLabel]?.toString(),
       providerSubscriptionId: subId.isNotEmpty ? subId : null,
       providerPriceId: priceId.isNotEmpty ? priceId : null,
-      currency: json[PaymentKeys.currency]?.toString() ?? '',
-      unitAmount: (json[PaymentKeys.unitAmount] as num?)?.toInt() ?? 0,
-      quantity: (json[PaymentKeys.quantity] as num?)?.toInt() ?? 1,
+      currency: MoneyHelper.normalizeCurrency(
+        json[PaymentKeys.currency]?.toString() ?? PaymentCurrencies.usd,
+      ),
+      unitAmount: MoneyHelper.parseNonNegativeMinor(json[PaymentKeys.unitAmount]),
+      quantity: parsedQuantity > 0 ? parsedQuantity : 1,
       interval: json[PaymentKeys.interval]?.toString() ?? '',
-      intervalCount: (json[PaymentKeys.intervalCount] as num?)?.toInt() ?? 1,
+      intervalCount: parsedIntervalCount > 0 ? parsedIntervalCount : 1,
       currentPeriodStart: json[PaymentKeys.currentPeriodStart]?.toString(),
       currentPeriodEnd: json[PaymentKeys.currentPeriodEnd]?.toString(),
       startedAt: json[PaymentKeys.startedAt]?.toString(),
       endedAt: endedAt,
       canceledAt: canceledAt,
       active: active,
-      canceled: json[PaymentKeys.canceled] == true || status == 'canceled',
-      scheduledForCancellation:
-          json[PaymentKeys.scheduledForCancellation] == true || scheduled,
-      productName: json[PaymentKeys.productName]?.toString(),
+      canceled:
+          json[PaymentKeys.canceled] == true ||
+          status == SubscriptionStatuses.canceled,
+      scheduledForCancellation: scheduled,
+      productName: resolvedProductName,
+      product: nestedProduct,
       price: json[PaymentKeys.price]?.toString(),
       periodLabel: json[PaymentKeys.periodLabel]?.toString(),
     );
   }
 
+  String get formattedPrice {
+    final raw = price?.trim();
+    if (raw != null && raw.isNotEmpty) return raw;
+    if (unitAmount <= 0) return '';
+    return MoneyHelper.format(unitAmount, currency);
+  }
+
   bool get isActive => active;
   bool get isCanceled => canceled;
   bool get isScheduledForCancellation => scheduledForCancellation;
+  bool get isStripe =>
+      provider == null ||
+      provider!.isEmpty ||
+      provider == PaymentProviders.stripe;
+  bool get isAppStore => provider == PaymentProviders.appStore;
+  bool get isGooglePlay => provider == PaymentProviders.googlePlay;
+  bool get isInApp => isAppStore || isGooglePlay;
 }

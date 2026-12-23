@@ -24,14 +24,24 @@ cd "$ROOT_DIR"
 # ------------------------------------------------------------------------------
 # App & Package Metadata Discovery (Read directly from project config)
 # ------------------------------------------------------------------------------
-APP_NAME=$(grep '^name:' "$ROOT_DIR/pubspec.yaml" 2>/dev/null | awk '{print $2}' || true)
-APP_SLUG="${APP_NAME%_mobile}"
-APP_SLUG="${APP_SLUG%-mobile}"
+APP_NAME=$(grep '^name:' "$ROOT_DIR/pubspec.yaml" 2>/dev/null | awk '{print $2}' | tr -d '[:space:]' || true)
+APP_SLUG=$(grep -E "defaultAppSlug[[:space:]]*=" "$ROOT_DIR/lib/config/app.config.dart" 2>/dev/null \
+  | head -n 1 | sed -E "s/.*['\"]([^'\"]+)['\"].*/\1/" | tr -d '[:space:]' || true)
+if [ -z "$APP_SLUG" ]; then
+  APP_SLUG="${APP_NAME%_mobile}"
+  APP_SLUG="${APP_SLUG%-mobile}"
+fi
 
-DEFAULT_APP_BASE=$(grep '^description:' "$ROOT_DIR/pubspec.yaml" 2>/dev/null | sed 's/^description:[[:space:]]*//' | cut -d'#' -f1 | xargs || true)
+DEFAULT_APP_BASE=$(grep -E "defaultAppName[[:space:]]*=" "$ROOT_DIR/lib/config/app.config.dart" 2>/dev/null \
+  | head -n 1 | sed -E "s/.*['\"]([^'\"]+)['\"].*/\1/" || true)
+if [ -z "$DEFAULT_APP_BASE" ]; then
+  DEFAULT_APP_BASE=$(grep '^description:' "$ROOT_DIR/pubspec.yaml" 2>/dev/null \
+    | sed 's/^description:[[:space:]]*//' | cut -d'#' -f1 | xargs || true)
+fi
 [ -z "$DEFAULT_APP_BASE" ] && DEFAULT_APP_BASE="${APP_SLUG}"
 
-PACKAGE_BASE=$(grep 'namespace =' "$ROOT_DIR/android/app/build.gradle.kts" 2>/dev/null | cut -d'"' -f2 || true)
+PACKAGE_BASE=$(grep -E 'namespace[[:space:]]*=' "$ROOT_DIR/android/app/build.gradle.kts" 2>/dev/null \
+  | head -n 1 | sed -E 's/.*namespace[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/' | tr -d '[:space:]' || true)
 
 # ------------------------------------------------------------------------------
 # Colors & Formatting
@@ -235,6 +245,42 @@ else
   add_fail "pubspec.yaml File" "Missing pubspec.yaml" \
     "Cannot locate pubspec.yaml at the mobile workspace root." \
     "Ensure you are running the script from within the mobile workspace root directory."
+fi
+
+# 1.1b Cross-Platform Build Sync Check (non-blocking warning against local git tags)
+if [ -n "$VERSION_NAME" ] && [ -n "$BUILD_NUMBER" ]; then
+  GIT_BIN=""
+  if [ -x "/usr/bin/git" ]; then
+    GIT_BIN="/usr/bin/git"
+  elif command -v git >/dev/null 2>&1; then
+    GIT_BIN="git"
+  fi
+
+  if [ -n "$GIT_BIN" ] && "$GIT_BIN" rev-parse --git-dir >/dev/null 2>&1; then
+    MAX_LOCAL_TAG_BUILD=0
+    MAX_LOCAL_TAG_NAME=""
+    while IFS= read -r tag; do
+      [ -z "$tag" ] && continue
+      suffix="${tag##*+}"
+      if [[ "$suffix" =~ ^[0-9]+$ ]]; then
+        tag_num=$((10#$suffix))
+        if [ "$tag_num" -gt "$MAX_LOCAL_TAG_BUILD" ]; then
+          MAX_LOCAL_TAG_BUILD="$tag_num"
+          MAX_LOCAL_TAG_NAME="$tag"
+        fi
+      fi
+    done < <("$GIT_BIN" tag -l "v${VERSION_NAME}+*" "v${VERSION_NAME}-uat+*" 2>/dev/null || true)
+
+    if [ "$MAX_LOCAL_TAG_BUILD" -gt "$BUILD_NUMBER" ]; then
+      add_warn "Build Number Sync" "pubspec.yaml (+${BUILD_NUMBER}) is behind local tag ${MAX_LOCAL_TAG_NAME} (+${MAX_LOCAL_TAG_BUILD})" \
+        "Local git tags for v${VERSION_NAME} reach build ${MAX_LOCAL_TAG_BUILD}, while pubspec.yaml is still at +${BUILD_NUMBER}. Android and iOS build numbers may drift unless synced." \
+        "Run: ./scripts/update_app_version.sh --build (or ./scripts/update_app_version.sh <next_version>) before cutting the next synchronized release."
+    elif [ "$MAX_LOCAL_TAG_BUILD" -gt 0 ]; then
+      add_pass "Build Number Sync" "pubspec.yaml (+${BUILD_NUMBER}) is aligned with local v${VERSION_NAME} tags (max +${MAX_LOCAL_TAG_BUILD})"
+    else
+      add_pass "Build Number Sync" "No conflicting local git tags for v${VERSION_NAME}"
+    fi
+  fi
 fi
 
 # 1.2 Target Environment File (.env.prod or .env.uat)
@@ -479,12 +525,12 @@ PY
           add_pass "Android Google Sign-In OAuth" "$SSO_DETAIL"
         elif [ "$SSO_STATUS" = "fail" ]; then
           add_fail "Android Google Sign-In OAuth" "$SSO_DETAIL" \
-            "Android Credential Manager Google Sign-In requires GOOGLE_SERVER_CLIENT_ID (Web OAuth client_type 3) and the release keystore SHA-1 registered in Firebase." \
-            "Set GOOGLE_SERVER_CLIENT_ID inside ENV_PROD/ENV_UAT to match client_type 3, register the upload keystore SHA-1 (and Play App Signing SHA-1) in Firebase Console, re-download google-services.json, and update ANDROID_GOOGLE_SERVICES_JSON."
+            "Android Credential Manager Google Sign-In requires GOOGLE_SERVER_CLIENT_ID (Web OAuth client_type 3) and a matching Android OAuth 2.0 Client ID for the release keystore SHA-1 in google-services.json." \
+            "1. In Google Cloud Console -> Google Auth Platform -> Clients, create a separate Android OAuth 2.0 Client ID for this release keystore SHA-1 (and another for Play App Signing SHA-1 if different); keep existing clients intact (note: 'Android key (auto created by Firebase)' is an API key, not an OAuth Client ID).\n2. In Google Cloud Console -> Google Auth Platform -> Audience, click 'Publish App' (move from Testing to In production) so non-test users are not blocked.\n3. Re-download google-services.json from Firebase Console -> Project Settings -> General -> Your apps, and confirm the release SHA-1 and Web client (client_type 3) appear inside oauth_client.\n4. Set GOOGLE_SERVER_CLIENT_ID in .env.prod / .env.uat (and GitHub Secrets ENV_PROD / ENV_UAT) to that client_type 3 Web OAuth client ID.\n5. Update local android/app/google-services.json and GitHub Secret ANDROID_GOOGLE_SERVICES_JSON (./scripts/copy_google_services_android.sh), then re-run CI. See docs/DEPLOYMENT.md Step 3.3."
         else
           add_warn "Android Google Sign-In OAuth" "$SSO_DETAIL" \
-            "Direct release APKs fail Google Sign-In silently if the upload keystore SHA-1 is not registered in Firebase Console." \
-            "Add both the Upload Keystore SHA-1 and Play App Signing SHA-1 in Firebase Console -> Project Settings -> Your Android App, then re-download google-services.json."
+            "Direct release APKs fail Google Sign-In if the release keystore SHA-1 has no matching Android OAuth 2.0 Client ID in google-services.json." \
+            "Create a separate Android OAuth 2.0 Client ID for the release SHA-1 (and Play App Signing SHA-1) in Google Cloud Console -> Google Auth Platform -> Clients, publish the consent screen (Audience -> Publish App), re-download google-services.json, confirm the SHA-1 is in oauth_client, and update ANDROID_GOOGLE_SERVICES_JSON (see docs/DEPLOYMENT.md Step 3.3)."
         fi
       fi
     else

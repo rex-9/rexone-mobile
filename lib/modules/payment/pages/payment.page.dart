@@ -34,6 +34,16 @@ class PaymentPage extends GetView<PaymentController> {
           ),
         ];
 
+        final visibleProducts = controller.visibleProducts;
+        final isIapEnabled = PaymentConfig.enableInAppPurchases;
+        final isRestoring = controller.isRestoringPurchases;
+        final isStartingCheckout = controller.isStartingCheckout.value;
+        final mutatingSubscriptionIds =
+            controller.mutatingSubscriptionIds.toSet();
+        final externalActiveSub = controller.hasActiveSubscriptionOutsideCatalog
+            ? controller.currentAccountSubscription
+            : null;
+
         final searchHeader = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -49,6 +59,26 @@ class PaymentPage extends GetView<PaymentController> {
               style: context.typo.bodyMedium,
               textAlign: TextAlign.center,
             ),
+            if (isIapEnabled) ...[
+              SizedBox(height: Design.spacing.xs),
+              Center(
+                child: AppButton(
+                  type: EButtonType.text,
+                  icon: Design.icons.refresh,
+                  text: AppLocales.payment.iap.restorePurchases.tr,
+                  color: context.colors.textSecondary,
+                  onPressed: isRestoring ? null : controller.restorePurchases,
+                ),
+              ),
+            ],
+            if (externalActiveSub != null) ...[
+              SizedBox(height: Design.spacing.md),
+              _buildActiveAccountPlanBanner(
+                context,
+                externalActiveSub,
+                mutatingSubscriptionIds: mutatingSubscriptionIds,
+              ),
+            ],
             SizedBox(height: Design.spacing.lg),
 
             // Search and Filter Bar
@@ -67,7 +97,7 @@ class PaymentPage extends GetView<PaymentController> {
         );
 
         return AppPagyListView<ProductModel>(
-          items: controller.products,
+          items: visibleProducts,
           isLoading: controller.isLoading.value,
           isLoadingMore: controller.isLoadingMore.value,
           hasMore: controller.hasMore,
@@ -78,11 +108,17 @@ class PaymentPage extends GetView<PaymentController> {
           emptyMessage:
               'No products available matching your search or filters.',
           itemBuilder: (context, product, index) {
-            final isLast = index == controller.products.length - 1;
+            final isLast = index == visibleProducts.length - 1;
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _buildProductCard(context, controller, product),
+                _buildProductCard(
+                  context,
+                  controller,
+                  product,
+                  isStartingCheckout: isStartingCheckout,
+                  mutatingSubscriptionIds: mutatingSubscriptionIds,
+                ),
                 if (isLast && controller.purchases.isNotEmpty) ...[
                   SizedBox(height: Design.spacing.xxxl),
                   Text(
@@ -103,11 +139,161 @@ class PaymentPage extends GetView<PaymentController> {
     );
   }
 
+  Widget _buildActiveAccountPlanBanner(
+    BuildContext context,
+    SubscriptionModel subscription, {
+    required Set<String> mutatingSubscriptionIds,
+  }) {
+    final isMutating = mutatingSubscriptionIds.contains(subscription.id);
+    final colors = context.colors;
+    final isExpiring =
+        subscription.isScheduledForCancellation ||
+        subscription.canceledAt != null;
+    final planName = (subscription.productName?.trim().isNotEmpty ?? false)
+        ? subscription.productName!.trim()
+        : (subscription.product?.name.trim().isNotEmpty ?? false)
+        ? subscription.product!.name.trim()
+        : AppLocales.payment.activePlanTitle.tr;
+    final periodEnd = subscription.currentPeriodEnd != null
+        ? AppDateTime.formatLocalDate(subscription.currentPeriodEnd)
+        : AppLocales.payment.endOfPeriod.tr;
+    final cycleText = isExpiring
+        ? AppLocales.payment.accessUntil.trParams({'date': periodEnd})
+        : AppLocales.payment.renewsOn.trParams({'date': periodEnd});
+    final priceText = subscription.formattedPrice;
+
+    return AppCard(
+      padding: EdgeInsets.all(Design.spacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      planName,
+                      style: context.typo.headline3.copyWith(
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                    if (priceText.isNotEmpty) ...[
+                      SizedBox(height: Design.spacing.xs),
+                      Text(
+                        (subscription.periodLabel?.trim().isNotEmpty ?? false)
+                            ? '$priceText / ${subscription.periodLabel!.trim()}'
+                            : priceText,
+                        style: context.typo.bodySmall.copyWith(
+                          color: colors.primary,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              SizedBox(width: Design.spacing.sm),
+              AppBadge(
+                text: isExpiring
+                    ? AppLocales.payment.expiring.tr
+                    : AppLocales.payment.active.tr,
+                type: isExpiring ? BadgeType.warning : BadgeType.success,
+                icon: isExpiring
+                    ? Design.icons.scheduledCancel
+                    : Design.icons.activeSubscription,
+              ),
+            ],
+          ),
+          SizedBox(height: Design.spacing.sm),
+          Text(
+            cycleText,
+            style: context.typo.bodySmall.copyWith(
+              color: isExpiring ? Design.colors.warning : colors.textSecondary,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          if (subscription.isStripe) ...[
+            SizedBox(height: Design.spacing.xs),
+            Row(
+              children: [
+                Icon(
+                  Design.icons.language,
+                  size: 16,
+                  color: colors.textSecondary,
+                ),
+                SizedBox(width: Design.spacing.xs),
+                Expanded(
+                  child: Text(
+                    AppLocales.payment.subscribedViaWeb.tr,
+                    style: context.typo.caption.copyWith(
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            SizedBox(height: Design.spacing.md),
+            if (isExpiring)
+              AppButton(
+                type: EButtonType.primary,
+                isExpanded: true,
+                text: AppLocales.payment.resumeSubscription.tr,
+                onPressed: isMutating
+                    ? null
+                    : () => controller.resumeSubscription(subscription.id),
+              )
+            else
+              AppButton(
+                type: EButtonType.secondary,
+                isExpanded: true,
+                text: AppLocales.payment.cancelAutoRenewal.tr,
+                onPressed: isMutating
+                    ? null
+                    : () async {
+                        final ok = await AppDialog.confirm(
+                          context: context,
+                          title: AppLocales.setting.cancelSubTitle.tr,
+                          message: AppLocales.setting.cancelSubConfirmMsg.tr,
+                          confirmLabel: AppLocales.setting.cancelSubTitle.tr,
+                        );
+                        if (ok) controller.cancelSubscription(subscription.id);
+                      },
+              ),
+          ] else if (subscription.isInApp) ...[
+            SizedBox(height: Design.spacing.xs),
+            Text(
+              subscription.isAppStore
+                  ? AppLocales.payment.manageAppStoreRenewal.tr
+                  : AppLocales.payment.manageGooglePlayRenewal.tr,
+              style: context.typo.caption.copyWith(color: colors.textSecondary),
+            ),
+            SizedBox(height: Design.spacing.sm),
+            AppButton(
+              type: EButtonType.secondary,
+              isExpanded: true,
+              text: subscription.isAppStore
+                  ? AppLocales.payment.iap.manageInAppStore.tr
+                  : AppLocales.payment.iap.manageInGooglePlay.tr,
+              onPressed: () =>
+                  controller.openStoreSubscriptionManagement(subscription),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildProductCard(
     BuildContext context,
     PaymentController controller,
-    ProductModel product,
-  ) {
+    ProductModel product, {
+    required bool isStartingCheckout,
+    required Set<String> mutatingSubscriptionIds,
+  }) {
     final isFree = product.isFree;
     final hasAccess = controller.hasActiveAccess(product.id);
     final activeSub = controller.getActiveSubscription(product.id);
@@ -239,10 +425,11 @@ class PaymentPage extends GetView<PaymentController> {
             textBaseline: TextBaseline.alphabetic,
             children: [
               Text(
-                product.price,
+                controller.displayPriceFor(product),
                 style: context.typo.headline1.copyWith(
                   color: context.colors.primary,
                   fontWeight: FontWeight.bold,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
               SizedBox(width: Design.spacing.xs),
@@ -265,6 +452,8 @@ class PaymentPage extends GetView<PaymentController> {
             canceledSub,
             fullyCanceledSub,
             purchaseCount,
+            isStartingCheckout: isStartingCheckout,
+            mutatingSubscriptionIds: mutatingSubscriptionIds,
           ),
         ],
       ),
@@ -280,8 +469,10 @@ class PaymentPage extends GetView<PaymentController> {
     SubscriptionModel? activeSub,
     SubscriptionModel? canceledSub,
     SubscriptionModel? fullyCanceledSub,
-    int purchaseCount,
-  ) {
+    int purchaseCount, {
+    required bool isStartingCheckout,
+    required Set<String> mutatingSubscriptionIds,
+  }) {
     // 1. Free Product Flow
     if (isFree) {
       if (hasAccess) {
@@ -298,12 +489,15 @@ class PaymentPage extends GetView<PaymentController> {
 
       return AppButton(
         text: 'Claim Now',
-        onPressed: () => controller.startCheckout(product.id),
+        onPressed: isStartingCheckout
+            ? null
+            : () => controller.startCheckout(product.id),
       );
     }
 
-    // 2. Active subscription -> Unlocked button + Cancel button
+    // 2. Active subscription -> Unlocked button + Stripe cancel (or store link)
     if (activeSub != null) {
+      final isMutating = mutatingSubscriptionIds.contains(activeSub.id);
       final periodEnd = activeSub.currentPeriodEnd != null
           ? AppDateTime.formatLocalDate(activeSub.currentPeriodEnd)
           : 'end of period';
@@ -326,25 +520,49 @@ class PaymentPage extends GetView<PaymentController> {
             textAlign: TextAlign.center,
           ),
           SizedBox(height: Design.spacing.xs),
-          AppButton(
-            type: EButtonType.secondary,
-            text: 'Cancel Subscription',
-            onPressed: () async {
-              final ok = await AppDialog.confirm(
-                context: context,
-                title: AppLocales.setting.cancelSubTitle.tr,
-                message: AppLocales.setting.cancelSubConfirmMsg.tr,
-                confirmLabel: AppLocales.setting.cancelSubTitle.tr,
-              );
-              if (ok) controller.cancelSubscription(activeSub.id);
-            },
-          ),
+          if (activeSub.isStripe)
+            AppButton(
+              type: EButtonType.secondary,
+              text: AppLocales.payment.cancelSubscription.tr,
+              onPressed: isMutating
+                  ? null
+                  : () async {
+                      final ok = await AppDialog.confirm(
+                        context: context,
+                        title: AppLocales.setting.cancelSubTitle.tr,
+                        message: AppLocales.setting.cancelSubConfirmMsg.tr,
+                        confirmLabel: AppLocales.setting.cancelSubTitle.tr,
+                      );
+                      if (ok) controller.cancelSubscription(activeSub.id);
+                    },
+            )
+          else if (activeSub.isInApp) ...[
+            Text(
+              activeSub.isAppStore
+                  ? AppLocales.payment.manageAppStoreRenewal.tr
+                  : AppLocales.payment.manageGooglePlayRenewal.tr,
+              style: context.typo.caption.copyWith(
+                color: context.colors.textSecondary,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            SizedBox(height: Design.spacing.xs),
+            AppButton(
+              type: EButtonType.text,
+              text: activeSub.isAppStore
+                  ? AppLocales.payment.iap.manageInAppStore.tr
+                  : AppLocales.payment.iap.manageInGooglePlay.tr,
+              onPressed: () =>
+                  controller.openStoreSubscriptionManagement(activeSub),
+            ),
+          ],
         ],
       );
     }
 
-    // 3. Canceled (pending end of cycle) -> Unlocked + Resume button
+    // 3. Canceled (pending end of cycle) -> Unlocked + Stripe Resume (or store link)
     if (canceledSub != null) {
+      final isMutating = mutatingSubscriptionIds.contains(canceledSub.id);
       final periodEnd = canceledSub.currentPeriodEnd != null
           ? AppDateTime.formatLocalDate(canceledSub.currentPeriodEnd)
           : 'end of period';
@@ -367,39 +585,74 @@ class PaymentPage extends GetView<PaymentController> {
             textAlign: TextAlign.center,
           ),
           SizedBox(height: Design.spacing.xs),
-          AppButton(
-            type: EButtonType.secondary,
-            text: 'Resume Subscription',
-            onPressed: () => controller.resumeSubscription(canceledSub.id),
-          ),
+          if (canceledSub.isStripe)
+            AppButton(
+              type: EButtonType.secondary,
+              text: AppLocales.payment.resumeSubscription.tr,
+              onPressed: isMutating
+                  ? null
+                  : () => controller.resumeSubscription(canceledSub.id),
+            )
+          else if (canceledSub.isInApp) ...[
+            Text(
+              canceledSub.isAppStore
+                  ? AppLocales.payment.manageAppStoreRenewal.tr
+                  : AppLocales.payment.manageGooglePlayRenewal.tr,
+              style: context.typo.caption.copyWith(
+                color: context.colors.textSecondary,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            SizedBox(height: Design.spacing.xs),
+            AppButton(
+              type: EButtonType.text,
+              text: canceledSub.isAppStore
+                  ? AppLocales.payment.iap.manageInAppStore.tr
+                  : AppLocales.payment.iap.manageInGooglePlay.tr,
+              onPressed: () =>
+                  controller.openStoreSubscriptionManagement(canceledSub),
+            ),
+          ],
         ],
       );
     }
 
-    // 4. Fully canceled / ended -> Subscribe again
+    // 4. Already subscribed on another recurring plan (e.g. Web Stripe)
+    if (controller.isSubscribedOnAnotherProduct(product)) {
+      return AppButton(
+        type: EButtonType.secondary,
+        isExpanded: true,
+        text: AppLocales.payment.includedInActivePlan.tr,
+        onPressed: null,
+      );
+    }
+
+    // 5. Fully canceled / ended -> Subscribe again
     if (fullyCanceledSub != null) {
       return AppButton(
+        isExpanded: true,
         text: 'Subscribe Again',
         onPressed: () => CheckoutBottomSheet.show(context, product),
       );
     }
 
-    // 5. One-time purchase product with active access
+    // 6. One-time purchase product with active access
     if (!product.recurring && hasAccess) {
+      if (!product.consumable) {
+        return AppButton(
+          type: EButtonType.secondary,
+          isExpanded: true,
+          text: AppLocales.payment.unlocked.tr,
+          onPressed: null,
+        );
+      }
+
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           AppButton(
-            text: 'Access Unlocked 🎉',
-            onPressed: () {
-              AppSnackbar.success(
-                'useAccess verified: Lifetime entitlement active for ${product.name}',
-              );
-            },
-          ),
-          SizedBox(height: Design.spacing.xs),
-          AppButton(
-            type: EButtonType.secondary,
+            type: EButtonType.primary,
+            isExpanded: true,
             text: 'Buy Again',
             onPressed: () => CheckoutBottomSheet.show(context, product),
           ),
@@ -415,12 +668,13 @@ class PaymentPage extends GetView<PaymentController> {
       );
     }
 
-    // 6. One-time purchase product previously purchased
+    // 7. One-time purchase product previously purchased
     if (!product.recurring && purchaseCount > 0) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           AppButton(
+            isExpanded: true,
             text: 'Buy Again',
             onPressed: () => CheckoutBottomSheet.show(context, product),
           ),
@@ -434,9 +688,12 @@ class PaymentPage extends GetView<PaymentController> {
       );
     }
 
-    // 7. Default Subscribe / Buy button
+    // 8. Default Subscribe / Buy button
     return AppButton(
-      text: product.recurring ? 'Subscribe Now' : 'Buy Now',
+      isExpanded: true,
+      text: product.recurring
+          ? AppLocales.payment.subscribeNow.tr
+          : AppLocales.payment.buyNow.tr,
       onPressed: () => CheckoutBottomSheet.show(context, product),
     );
   }

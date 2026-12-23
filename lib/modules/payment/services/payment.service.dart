@@ -25,6 +25,7 @@ class PaymentService extends GetxService {
     int? limit,
     String? search,
     bool? recurring,
+    String? provider,
     bool showLoading = false,
   }) async {
     final query = <String, dynamic>{};
@@ -35,6 +36,9 @@ class PaymentService extends GetxService {
     }
     if (recurring != null) {
       query[PaymentKeys.recurring] = recurring.toString();
+    }
+    if (provider != null && provider.trim().isNotEmpty) {
+      query[PaymentKeys.provider] = provider.trim();
     }
     final response = await _api.get(
       ServerRoutes.paymentProducts,

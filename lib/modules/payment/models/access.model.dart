@@ -1,5 +1,6 @@
 // lib/modules/payment/models/access.model.dart
 import 'package:rexone_mobile/constants/constants.dart';
+import 'package:rexone_mobile/helpers/helpers.dart';
 
 class AccessModel {
   final String id;
@@ -47,7 +48,9 @@ class AccessModel {
       productId: json[PaymentKeys.productId]?.toString() ?? '',
       productCode: json[PaymentKeys.productCode]?.toString(),
       productName: json[PaymentKeys.productName]?.toString(),
-      daysRemaining: json[PaymentKeys.daysRemaining] as int?,
+      daysRemaining: json[PaymentKeys.daysRemaining] == null
+          ? null
+          : MoneyHelper.parseNonNegativeMinor(json[PaymentKeys.daysRemaining]),
       active: json[PaymentKeys.active] == true,
     );
   }

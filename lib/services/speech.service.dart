@@ -6,13 +6,13 @@ import 'dart:typed_data';
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:just_audio/just_audio.dart';
-import 'package:just_audio_background/just_audio_background.dart';
 import 'package:record/record.dart';
 import 'package:rexone_mobile/constants/constants.dart';
 import 'package:rexone_mobile/models/models.dart';
 import 'package:rexone_mobile/routes/routes.dart';
 import 'package:rexone_mobile/services/api.service.dart';
 import 'package:rexone_mobile/services/permission.service.dart';
+import 'package:rexone_mobile/services/shared_audio_player.service.dart';
 import 'package:rexone_mobile/services/socket.service.dart';
 
 /// Shared live STT + TTS client. Any controller can `Get.find<SpeechService>()`.
@@ -20,6 +20,8 @@ import 'package:rexone_mobile/services/socket.service.dart';
 /// Owns the microphone, SpeechLiveChannel PCM stream, TTS HTTP queue, and
 /// URL playback. Feature controllers keep their own text fields and message UI.
 class SpeechService extends GetxService with WidgetsBindingObserver {
+  static const String _sharedOwnerId = 'speech_tts';
+
   late final ApiService _api;
   late final SocketService _socket;
   late final PermissionService _permissions;
@@ -42,9 +44,6 @@ class SpeechService extends GetxService with WidgetsBindingObserver {
   StreamSubscription<bool>? _connSub;
   StreamSubscription<PlayerState>? _playerStateSub;
   final BytesBuilder _pcmBuffer = BytesBuilder(copy: false);
-
-  /// Set by [AudioPlayerService] so TTS can take the single native player.
-  Future<void> Function()? beforeTtsPlayback;
 
   bool get isListenSessionActive =>
       isListening.value || _speechSubscribed || _isStartingListen;
@@ -144,40 +143,51 @@ class SpeechService extends GetxService with WidgetsBindingObserver {
   // TTS PLAYBACK
   // ============================================================
   Future<void> playUrl(String url) async {
-    await beforeTtsPlayback?.call();
     await stopPlayback();
     isPlaying.value = true;
     try {
-      final player = _player ??= AudioPlayer();
+      final player = await SharedAudioPlayer.instance.acquire(
+        ownerId: _sharedOwnerId,
+        onRevoked: _onPlaybackRevoked,
+      );
+      _player = player;
       await player.setAudioSource(
-        AudioSource.uri(
+        SharedAudioPlayer.taggedUriSource(
           Uri.parse(url),
-          tag: MediaItem(
-            id: SpeechKeys.ttsMediaId,
-            title: AppLocales.ai.title.tr,
-          ),
+          id: SpeechKeys.ttsMediaId,
+          title: AppLocales.ai.title.tr,
         ),
       );
-      _playerStateSub?.cancel();
+      if (!identical(_player, player)) return;
+      await _playerStateSub?.cancel();
       _playerStateSub = player.playerStateStream.listen((state) {
+        if (!identical(_player, player)) return;
         if (state.processingState == ProcessingState.completed) {
           unawaited(stopPlayback());
         }
       });
       await player.play();
     } catch (_) {
-      isPlaying.value = false;
+      await stopPlayback();
       rethrow;
     }
   }
 
-  Future<void> stopPlayback() async {
-    _playerStateSub?.cancel();
+  void _onPlaybackRevoked() {
+    final sub = _playerStateSub;
     _playerStateSub = null;
-    await _player?.stop();
-    await _player?.dispose();
+    if (sub != null) unawaited(sub.cancel());
     _player = null;
     isPlaying.value = false;
+  }
+
+  Future<void> stopPlayback() async {
+    final sub = _playerStateSub;
+    _playerStateSub = null;
+    if (sub != null) await sub.cancel();
+    _player = null;
+    isPlaying.value = false;
+    await SharedAudioPlayer.instance.release(_sharedOwnerId);
   }
 
   // ============================================================

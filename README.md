@@ -230,12 +230,15 @@ flowchart LR
 
 ### Payments & entitlements
 
-- **Universal Multi-Provider Architecture**: Supports Stripe web checkout, Google Play Store, Apple App Store, and free products under a unified domain model.
-- **Silent & Pluggable In-App Purchases**: In-App Purchases are disabled by default via `PaymentConfig.enableInAppPurchases = false`, ensuring developers without app store merchant setups can run the app without errors or native store channel initialization.
-- **Native Store Verification**: When enabled, `InAppPurchaseService` coordinates purchases and restores with Google Play and Apple App Store, verifying store proofs via `POST /v1/payment/verify`.
+- **Universal Multi-Provider Architecture**: Supports Stripe web checkout, Google Play Store, Apple App Store, and free products under a unified domain model (`stripe_price_id`, `consumable`, per-store SKUs, and `supported_providers`; Admin create/update uses `enable_stripe`).
+- **Runtime-Driven In-App Purchases (`GET /v1/settings/public`)**: Platform IAP enablement (`payment.iap_ios_enabled`, `payment.iap_android_enabled`) is loaded at runtime via `SettingController` and exposed through `PaymentConfig.isPlatformIapOnly`, keeping safe `false` defaults offline or before settings hydrate. When enabled for the active OS, checkout strictly enforces native App Store (iOS) or Google Play (Android) IAP only.
+- **Canonical Currency Formatting (`MoneyHelper`)**: Single source of truth in `lib/helpers/money.helper.dart` handling zero-, two-, and three-decimal ISO currencies with comma thousands separators and integer precision across all payment models and checkout views.
+- **Cross-Platform Web Stripe Entitlement Protection**: Users with an active Web Stripe subscription see an Active Plan Banner (with neutral `"Subscribed via Web"` label and safe in-app auto-renewal controls), recurring store SKUs are disabled to prevent double-subscribing, consumable packs remain purchasable, and `InAppPurchaseService` guards duplicate recurring purchases while keeping Web plans synced during `Restore Purchases`.
+- **Platform Catalog Filtering & Live Store Pricing**: `PaymentController` queries `GET /v1/payment/products?provider=...` according to the active device platform and runtime IAP flags, pre-fetches live localized `ProductDetails.price` from StoreKit / Google Play Billing, and hides unconfigured paid SKUs when operating in strictly IAP-only mode.
+- **Native Store Verification & Guideline 3.1.1 Compliance**: `InAppPurchaseService` passes `applicationUserName: currentUser.id`, selects `buyConsumable` vs `buyNonConsumable` via `product.consumable`, verifies purchases and restores via `POST /v1/payment/verify` (sending `store_product_id` for restores/interrupted transactions), exposes `Restore Purchases` on `PaymentPage`, hides external checkout and Stripe coupon UI on enforced iOS IAP checkouts, and links store-managed subscriptions to Apple / Google subscription settings.
 - **Free Products**: Zero-amount tiers (`unit_amount: 0`) require no payment gateway and provision immediate access entitlements via `AccessService.grant`.
-- **Stripe Checkout Fallback**: In-app Stripe Checkout handoff via WebView (`webview_flutter`) with real-time WebSocket payment notifications.
-- **Coupons & Subscriptions**: Promo & referral coupon validation (`POST /v1/payment/coupons/validate`) with real-time discount calculation and subscription lifecycle management (Active, Scheduled for Cancellation, Resumed, Expired).
+- **Stripe Checkout Fallback**: In-app Stripe Checkout handoff via browser/WebView with real-time WebSocket payment notifications.
+- **Coupons & Subscriptions**: Promo & referral coupon validation (`POST /v1/payment/coupons/validate`) for Stripe checkouts with real-time discount calculation and subscription lifecycle management (Active, Scheduled for Cancellation, Resumed, Expired).
 
 ### Media & offline playback
 
@@ -436,6 +439,8 @@ For complete step-by-step key setup instructions (Google Play Service Account JS
 ---
 
 ## 🎨 Rebranding & Utility Scripts
+
+Display branding (`APP_NAME` / `AppConfig.defaultAppName`) and technical identifiers (`APP_SLUG` / `AppConfig.defaultAppSlug`) are decoupled in `lib/config/app.config.dart`, so display-name updates preserve offline databases, secure storage seeds, native MethodChannels, and deep-link schemes.
 
 For full, synchronized rebranding across Core, Web, and Mobile, execute the master rebrand engine from **`rexone-core`**:
 

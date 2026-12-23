@@ -1,17 +1,38 @@
 // test/modules/auth/controllers/auth_controller_test.dart
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:rexone_mobile/constants/constants.dart';
 import 'package:rexone_mobile/models/models.dart';
 import 'package:rexone_mobile/modules/auth/auth.dart';
 import 'package:rexone_mobile/routes/routes.dart';
 import 'package:rexone_mobile/modules/payment/payment.dart';
 import 'package:rexone_mobile/services/analytics.service.dart';
+import 'package:rexone_mobile/services/log.service.dart';
 import 'package:rexone_mobile/services/media_download.service.dart';
 import 'package:rexone_mobile/services/push_notification.service.dart';
 import 'package:rexone_mobile/services/socket.service.dart';
 import 'package:rexone_mobile/services/storage.service.dart';
 import '../../../mocks/test_services.dart';
+
+class _SpyLogService extends LogService {
+  final List<Object?> reportedErrors = <Object?>[];
+
+  @override
+  // ignore: must_call_super
+  void onInit() {}
+
+  @override
+  Future<void> logError(
+    String message, {
+    dynamic error,
+    StackTrace? stackTrace,
+    LogMetadata? metadata,
+    String severity = LogConstants.severityError,
+  }) async {
+    reportedErrors.add(error ?? message);
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -273,6 +294,248 @@ void main() {
       expect(activeList.length, 2);
       expect(activeList.map((a) => a.id), containsAll(['acc_life', 'acc_sub']));
       expect(activeList.map((a) => a.id), isNot(contains('acc_exp')));
+    });
+  });
+
+  group('AuthController - Google Sign-In Cancel Classification', () {
+    test('returns true for Android Credential Manager genuine user cancels', () {
+      const genuineDescriptions = <String?>[
+        '[16] Cancelled by user.',
+        '[16] Canceled by user.',
+        '[16] User canceled',
+        '[16] User cancelled',
+        '  [16] CANCELLED BY USER.  ',
+        'activity is cancelled by the user.',
+        'activity is canceled by the user.',
+      ];
+
+      for (final description in genuineDescriptions) {
+        final error = GoogleSignInException(
+          code: GoogleSignInExceptionCode.canceled,
+          description: description,
+        );
+        expect(
+          AuthController.isTrueUserGoogleCancel(error),
+          isTrue,
+          reason: 'Expected genuine user cancel for description: $description',
+        );
+      }
+    });
+
+    test('returns true for iOS, empty, and generic user cancel descriptions', () {
+      const genuineDescriptions = <String?>[
+        null,
+        '',
+        '   ',
+        'The user canceled the sign-in flow.',
+        'The user cancelled the sign-in flow.',
+        'Sign-in was canceled.',
+        'Sign in was canceled',
+        'Sign-in was cancelled.',
+        'Sign in was cancelled',
+        'Error: The user canceled the sign-in flow.',
+        'Cancelled',
+      ];
+
+      for (final description in genuineDescriptions) {
+        final error = GoogleSignInException(
+          code: GoogleSignInExceptionCode.canceled,
+          description: description,
+        );
+        expect(
+          AuthController.isTrueUserGoogleCancel(error),
+          isTrue,
+          reason: 'Expected genuine user cancel for description: $description',
+        );
+      }
+    });
+
+    test('returns false for real Android Credential Manager errors under [16]', () {
+      const realErrorDescriptions = <String>[
+        '[16] Account reauth failed.',
+        '[16] Cannot find a matching credential.',
+        '[16] No credentials available',
+        'Caller has been temporarily blocked due to too many canceled sign-in prompts.',
+      ];
+
+      for (final description in realErrorDescriptions) {
+        final error = GoogleSignInException(
+          code: GoogleSignInExceptionCode.canceled,
+          description: description,
+        );
+        expect(
+          AuthController.isTrueUserGoogleCancel(error),
+          isFalse,
+          reason: 'Expected real error to be reported for description: $description',
+        );
+      }
+    });
+
+    test('returns false for non-16 bracketed codes and config or network errors', () {
+      const realErrorDescriptions = <String>[
+        '[10] Developer error',
+        '[10] Cancelled by user.',
+        '[12500] Sign in failed',
+        '[7] Network error',
+        '[8] Internal error',
+        '[28436] Caller has been temporarily blocked.',
+        '[17] API not connected',
+        'network error',
+        'request timeout',
+        'play services unavailable',
+        'invalid sha-1 fingerprint',
+        'missing client id',
+        'invalid token',
+        'access denied',
+        'config mismatch',
+      ];
+
+      for (final description in realErrorDescriptions) {
+        final error = GoogleSignInException(
+          code: GoogleSignInExceptionCode.canceled,
+          description: description,
+        );
+        expect(
+          AuthController.isTrueUserGoogleCancel(error),
+          isFalse,
+          reason: 'Expected real error to be reported for description: $description',
+        );
+      }
+    });
+
+    test('returns false for non-canceled GoogleSignInExceptionCode values', () {
+      const nonCanceledCodes = <GoogleSignInExceptionCode>[
+        GoogleSignInExceptionCode.unknownError,
+        GoogleSignInExceptionCode.interrupted,
+        GoogleSignInExceptionCode.clientConfigurationError,
+        GoogleSignInExceptionCode.providerConfigurationError,
+        GoogleSignInExceptionCode.uiUnavailable,
+        GoogleSignInExceptionCode.userMismatch,
+      ];
+
+      for (final code in nonCanceledCodes) {
+        expect(
+          AuthController.isTrueUserGoogleCancel(
+            GoogleSignInException(
+              code: code,
+              description: '[16] Cancelled by user.',
+            ),
+          ),
+          isFalse,
+          reason: 'Expected false for non-canceled code: $code',
+        );
+        expect(
+          AuthController.isTrueUserGoogleCancel(
+            GoogleSignInException(code: code),
+          ),
+          isFalse,
+          reason: 'Expected false for non-canceled code without description: $code',
+        );
+      }
+    });
+  });
+
+  group('AuthController - signInWithGoogle Error Handling', () {
+    late _SpyLogService spyLog;
+
+    setUp(() {
+      spyLog = _SpyLogService();
+      Get.put<LogService>(spyLog);
+    });
+
+    test('silently returns without reporting on [16] Cancelled by user. and resets lock', () async {
+      var attempts = 0;
+      authController.authenticateWithGoogle = () async {
+        attempts++;
+        throw const GoogleSignInException(
+          code: GoogleSignInExceptionCode.canceled,
+          description: '[16] Cancelled by user.',
+        );
+      };
+
+      await authController.signInWithGoogle();
+
+      expect(spyLog.reportedErrors, isEmpty);
+      expect(authController.isGoogleSigningIn, isFalse);
+
+      // Verify the in-flight guard was reset so the user can retry immediately.
+      await authController.signInWithGoogle();
+      expect(attempts, equals(2));
+      expect(spyLog.reportedErrors, isEmpty);
+      expect(authController.isGoogleSigningIn, isFalse);
+    });
+
+    test('silently returns without reporting on [16] User canceled and empty description', () async {
+      authController.authenticateWithGoogle = () async {
+        throw const GoogleSignInException(
+          code: GoogleSignInExceptionCode.canceled,
+          description: '[16] User canceled',
+        );
+      };
+      await authController.signInWithGoogle();
+      expect(spyLog.reportedErrors, isEmpty);
+      expect(authController.isGoogleSigningIn, isFalse);
+
+      authController.authenticateWithGoogle = () async {
+        throw const GoogleSignInException(
+          code: GoogleSignInExceptionCode.canceled,
+          description: '',
+        );
+      };
+      await authController.signInWithGoogle();
+      expect(spyLog.reportedErrors, isEmpty);
+      expect(authController.isGoogleSigningIn, isFalse);
+    });
+
+    test('reports platform error on [16] Account reauth failed. and resets lock', () async {
+      const error = GoogleSignInException(
+        code: GoogleSignInExceptionCode.canceled,
+        description: '[16] Account reauth failed.',
+      );
+      authController.authenticateWithGoogle = () async => throw error;
+
+      await authController.signInWithGoogle();
+
+      expect(spyLog.reportedErrors, equals(<Object?>[error]));
+      expect(authController.isGoogleSigningIn, isFalse);
+    });
+
+    test('reports platform error on [16] Cannot find a matching credential. and resets lock', () async {
+      const error = GoogleSignInException(
+        code: GoogleSignInExceptionCode.canceled,
+        description: '[16] Cannot find a matching credential.',
+      );
+      authController.authenticateWithGoogle = () async => throw error;
+
+      await authController.signInWithGoogle();
+
+      expect(spyLog.reportedErrors, equals(<Object?>[error]));
+      expect(authController.isGoogleSigningIn, isFalse);
+    });
+
+    test('reports platform error on developer, network, and unknownError failures', () async {
+      const errors = <GoogleSignInException>[
+        GoogleSignInException(
+          code: GoogleSignInExceptionCode.canceled,
+          description: '[10] Developer error',
+        ),
+        GoogleSignInException(
+          code: GoogleSignInExceptionCode.canceled,
+          description: 'network error',
+        ),
+        GoogleSignInException(
+          code: GoogleSignInExceptionCode.unknownError,
+          description: 'Unexpected failure',
+        ),
+      ];
+
+      for (final error in errors) {
+        authController.authenticateWithGoogle = () async => throw error;
+        await authController.signInWithGoogle();
+        expect(authController.isGoogleSigningIn, isFalse);
+      }
+
+      expect(spyLog.reportedErrors, equals(errors));
     });
   });
 }

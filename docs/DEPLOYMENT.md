@@ -96,7 +96,7 @@ Before configuring store accounts and CI secrets, verify your workstation enviro
 
 ## 🤖 3. Android Deployment Setup: Step-by-Step
 
-Follow this exact 4-step sequence: **Generate Keystore ➔ Configure Google Cloud & Play Console ➔ Save GitHub Secrets ➔ Push and Let CI Handle It.**
+Follow this 5-step sequence: **Generate Keystore ➔ Configure Google Cloud & Play Console ➔ Configure Google Sign-In OAuth ➔ Save GitHub Secrets ➔ Push and Let CI Handle It.**
 
 ```mermaid
 sequenceDiagram
@@ -111,8 +111,9 @@ sequenceDiagram
     Script-->>Dev: Creates .jks & .pem, copies Base64 to clipboard
     Dev->>GCP: Create Service Account, download JSON key
     Dev->>Store: Create App & manually upload 1st AAB (registers upload cert)
-    Dev->>Script: Run ./scripts/copy_play_store_key.sh
-    Script-->>Dev: Copies JSON key to clipboard
+    Dev->>GCP: Create Android OAuth 2.0 Clients (1 per SHA-1) & Publish OAuth App
+    Dev->>Script: Re-download google-services.json & run ./scripts/copy_play_store_key.sh rexone
+    Script-->>Dev: Copies JSON key & Firebase config to clipboard
     Dev->>GH: Paste secrets (Keystore, Play Key, Google Services, .env)
     Dev->>GH: Push commit to uat or main branch
     GH->>Store: CI automatically compiles AAB & uploads to Internal Testing!
@@ -192,7 +193,81 @@ To allow GitHub Actions to publish builds directly to Google Play without human 
 
 ---
 
-### Step 3.3: Configure GitHub Repository Secrets (One-Time)
+### Step 3.3: Android Google Sign-In & OAuth Setup (Firebase + Google Cloud)
+
+Android Credential Manager Google Sign-In validates two things at runtime: the signing certificate SHA-1 of the installed APK/AAB (matched against an **Android OAuth 2.0 Client ID**) and `GOOGLE_SERVER_CLIENT_ID` (which must match the project's **Web OAuth 2.0 Client ID**, `client_type: 3`). Configure this before saving GitHub Secrets or pushing to CI.
+
+> [!IMPORTANT]
+> **"Android key (auto created by Firebase)" is an API Key, NOT an OAuth 2.0 Client ID.**
+> In Google Cloud Console under **APIs & Services** -> **Credentials**, the entry named `Android key (auto created by Firebase)` sits under **API Keys**. It is used for Firebase and Google API requests, not Google Sign-In OAuth. Editing or restricting that API key will never populate `oauth_client` in `google-services.json` and will not fix Android Google Sign-In.
+
+#### 1. Understand One-SHA-1-Per-Client and Firebase Sync Behavior
+- In Google Cloud Console (**Google Auth Platform** -> **Clients**, or **APIs & Services** -> **Credentials**), each **Android OAuth 2.0 Client ID** holds **only one SHA-1 certificate fingerprint**. You cannot attach multiple SHA-1s to one Android OAuth Client ID.
+- Adding extra SHA-1 fingerprints in **Firebase Console** -> **Project Settings** -> **General** -> **Your apps** does not always auto-create matching Android OAuth 2.0 Client IDs or `oauth_client` entries in `google-services.json`.
+- Extra SHA-1 and SHA-256 fingerprints already listed in Firebase Console do not conflict with each other and **do not need to be deleted**.
+
+#### 2. Collect Each Signing Keystore SHA-1 Fingerprint
+Gather the SHA-1 fingerprint for every keystore that signs builds of `com.rex9.rexone` (and repeat for `com.rex9.rexone.uat` if UAT uses Google Sign-In):
+
+```bash
+# Local debug keystore (for local emulators and debug runs)
+keytool -list -v -keystore ~/.android/debug.keystore \
+  -alias androiddebugkey -storepass android -keypass android | grep SHA1
+
+# CI & local release upload keystore (used for direct release APKs and Play uploads)
+keytool -list -v -keystore android/keystores/rexone-upload-keystore.jks \
+  -alias upload | grep SHA1
+```
+
+- **Google Play App Signing SHA-1 (if different from the upload key)**: Open [Google Play Console](https://play.google.com/console) -> select your app -> **Test and release** -> **Setup** -> **App signing** -> copy the **SHA-1 certificate fingerprint** under **App signing key certificate**.
+
+#### 3. Create One Android OAuth 2.0 Client ID Per Keystore SHA-1
+Open [Google Cloud Console](https://console.cloud.google.com) and select the Google Cloud project linked to your Firebase project:
+
+1. Navigate to **Google Auth Platform** -> **Clients** (legacy path: **APIs & Services** -> **Credentials** -> **Create Credentials** -> **OAuth client ID**).
+2. Click **Create Client** and set **Application type** to **Android**.
+3. Create **one separate Android OAuth 2.0 Client ID per signing SHA-1**, keeping all existing clients intact (do not delete the debug client when adding release or Play App Signing clients):
+   - **Local debug keystore**: Name `Android Debug (com.rex9.rexone)`, Package name `com.rex9.rexone`, paste the debug SHA-1.
+   - **CI / release upload keystore**: Name `Android Release Upload (com.rex9.rexone)`, Package name `com.rex9.rexone`, paste the `rexone-upload-keystore.jks` SHA-1.
+   - **Google Play App Signing key** (if enrolled and different from the upload key): Name `Android Play App Signing (com.rex9.rexone)`, Package name `com.rex9.rexone`, paste the Play App Signing SHA-1.
+   - Repeat for `com.rex9.rexone.uat` for each keystore used to sign UAT builds.
+4. Confirm in **Firebase Console** -> **Project Settings** -> **General** -> **Your apps** that the same SHA-1 fingerprints are listed (existing extra SHA-1 / SHA-256 entries do not conflict and can stay).
+
+#### 4. Publish the OAuth Consent Screen (Testing -> In Production)
+If the OAuth consent screen remains in **Testing** mode, Google blocks Sign-In for every user outside the manual **Test users** list:
+
+1. In the same Google Cloud Console project, open **Google Auth Platform** -> **Audience** (legacy path: **APIs & Services** -> **OAuth consent screen**).
+2. Under **Publishing status**, check whether it says **Testing**.
+3. Click **Publish App** and confirm to move the status from **Testing** to **In production**.
+   *(Standard sign-in scopes such as `email`, `profile`, and `openid` do not require sensitive-scope review.)*
+
+#### 5. Re-Download `google-services.json`, Verify `oauth_client`, and Set `GOOGLE_SERVER_CLIENT_ID`
+Always re-download `google-services.json` **after** creating the Android OAuth 2.0 Client IDs in Google Cloud Console:
+
+1. Open **Firebase Console** -> **Project Settings** -> **General** -> **Your apps** -> select your Android app -> click **Download `google-services.json`**.
+2. Save the downloaded file to `android/app/google-services.json`.
+3. Verify that both your release keystore SHA-1 (lowercase hex without colons, `client_type: 1`) and the Web OAuth Client (`client_type: 3`) appear inside `oauth_client`:
+   ```bash
+   python3 -c '
+   import json
+   data = json.load(open("android/app/google-services.json"))
+   for c in data.get("client", []):
+       pkg = c["client_info"]["android_client_info"]["package_name"]
+       entries = [
+           (o.get("client_type"), o.get("android_info", {}).get("certificate_hash"), o.get("client_id"))
+           for o in c.get("oauth_client", [])
+       ]
+       print(pkg, entries)
+   '
+   ```
+4. Copy the `client_id` from the `oauth_client` entry with `"client_type": 3` (the Web OAuth Client ending in `.apps.googleusercontent.com`).
+5. Set `GOOGLE_SERVER_CLIENT_ID` in local `.env.prod` and `.env.uat` to that Web OAuth Client ID, and mirror those files into GitHub Secrets `ENV_PROD` and `ENV_UAT`.
+6. Run `./scripts/preflight_check.sh android prod` (and `uat`) locally to confirm **Android Google Sign-In OAuth** passes.
+7. Update GitHub Secret `ANDROID_GOOGLE_SERVICES_JSON` using `./scripts/copy_google_services_android.sh`, update `ENV_PROD` / `ENV_UAT` if changed, and re-run the Android CI workflow.
+
+---
+
+### Step 3.4: Configure GitHub Repository Secrets (One-Time)
 
 In your GitHub repository, go to **Settings** ➔ **Secrets and variables** ➔ **Actions** ➔ **New repository secret**.
 
@@ -212,7 +287,7 @@ Use the bundled clipboard helper scripts to copy each value in one keystroke:
 
 ---
 
-### Step 3.4: Automated Hands-Off Releases
+### Step 3.5: Automated Hands-Off Releases
 
 Once configured, GitHub Actions handles everything automatically:
 
@@ -226,7 +301,7 @@ git merge dev
   1. GitHub Actions triggers `.github/workflows/build_android.yaml`.
   2. Injects `.env.uat`, decodes signing keystore, and writes `google-services.json`.
   3. **Fast-Fail Pre-Flight Audit**: Runs `./scripts/preflight_check.sh android uat --ci` in <1s to verify all credentials before building.
-  4. Resolves the exact next `versionCode` via `scripts/upload_play_store.rb --next-version-code` (`max(latest_uploaded + 1, pubspec_build)` across bundles, APKs, and all tracks, or next sequential Git tag build if `PLAY_STORE_JSON_KEY` is omitted).
+  4. Resolves the exact next `versionCode` via `scripts/upload_play_store.rb --next-version-code` (`max(pubspec_build, latest_uploaded + 1)` across bundles, APKs, and all tracks, or next sequential Git tag build if `PLAY_STORE_JSON_KEY` is omitted) and emits an informational warning if `pubspec.yaml` lags behind the store.
   5. Compiles `rexone-uat-v1.0.0-b15.apk` and `rexone-uat-v1.0.0-b15.aab`.
   6. Uploads the AAB directly to Google Play **Internal Testing** for `RexOne UAT`.
   7. Creates a GitHub Pre-Release with attached `.apk` and `.aab` for immediate direct downloads.
@@ -343,7 +418,7 @@ Publishing to TestFlight requires only one command from your Mac terminal:
 
 #### What the script does automatically:
 1. Validates macOS platform and Xcode command-line tools (`xcrun altool`).
-2. Reads app version and build number from `pubspec.yaml`.
+2. Reads app version and build number from `pubspec.yaml`, syncs with any Android CI git tag already pointing at `HEAD` (`v<version>+<build>` or `v<version>-uat+<build>`), and verifies collision safety against App Store Connect via `scripts/query_app_store_build.py --next-for-version`.
 3. Injects `.env.prod` (or `.env.uat`) and compiles the native `.ipa` via Flutter.
 4. Copies the IPA to `build/release-artifacts/rexone-<env>-vX.Y.Z-bN.ipa`.
 5. Copies the artifact path to your clipboard (`pbcopy`) and reveals it in macOS Finder (`open -R`).
@@ -364,27 +439,50 @@ Publishing to TestFlight requires only one command from your Mac terminal:
 
 ---
 
-## 🔢 5. Versioning & Monotonic Build Numbers
+## 🔢 5. Versioning & Synchronized Android / iOS Build Numbers
 
-Both Google Play and Apple App Store strictly enforce **monotonically increasing build numbers**: you cannot upload a build with a version code or build number lower than or equal to an earlier upload.
+Google Play enforces a **globally monotonic `versionCode`** across all app versions (for example, if `1.0.0` reaches `45`, `1.0.1` must be `>= 46`). Apple App Store Connect enforces monotonically increasing `CFBundleVersion` per `CFBundleShortVersionString` and allows starting a new version (such as `1.0.1`) at any higher integer. To keep Android and iOS locked to the exact same build number across Prod and UAT without upload-time races, `pubspec.yaml` acts as the commit-pinned Single Source of Truth (SSOT).
 
-### 5.1 The `version` Tag in `pubspec.yaml`
+### 5.1 The `version` Field in `pubspec.yaml`
 ```yaml
 version: 1.0.0+1
 ```
-- **`1.0.0` (Version Name)**: The public semver displayed to users on app store pages.
-- **`1` (Build Number)**: The internal machine counter (`versionCode` on Android, `CFBundleVersion` on iOS).
+- **`1.0.0` (Version Name)**: The public semver displayed to users on app store pages (`versionName` on Android, `CFBundleShortVersionString` on iOS).
+- **`1` (Build Number)**: The shared monotonic integer (`versionCode` on Android, `CFBundleVersion` on iOS).
 
-### 5.2 Automated Build Number Resolution (Android & iOS)
-- **Android (`.github/workflows/build_android.yaml` and `./scripts/release_android.sh`)**: Queries the Google Play Developer API (`scripts/upload_play_store.rb --next-version-code`) across all uploaded bundles, APKs, and release tracks (including `draft`, `inProgress`, `halted`, and `completed`), then selects `max(latest_uploaded + 1, pubspec_build)`. When `PLAY_STORE_JSON_KEY` is absent in CI, it advances sequentially from the highest matching Git release tag (`v<version>+<build>` or `v<version>-uat+<build>`).
-- **iOS (`./scripts/release_ios.sh`)**: Queries App Store Connect (`v1/builds` filtered by bundle ID and `CFBundleShortVersionString`) and selects `max(latest_uploaded + 1, pubspec_build)`.
+### 5.2 Synchronized Cross-Platform Version & Build Bumper (`update_app_version.sh`)
+Before cutting a new version or synchronized QA release, run `./scripts/update_app_version.sh`. It calculates one unified floor across both Production (`com.rex9.rexone`) and UAT (`com.rex9.rexone.uat`):
 
-### 5.3 Updating Version Numbers
-When releasing new milestone versions, bump the version using the updater script:
+- **`play_max`**: Highest uploaded `versionCode` across Prod and UAT via `scripts/upload_play_store.rb --next-version-code` (gracefully skipped if no local Play Store key is present).
+- **`asc_max`**: Highest numeric `CFBundleVersion` across all versions for Prod and UAT via `scripts/query_app_store_build.py --max-global` (gracefully skipped if local App Store Connect credentials are absent).
+- **`tag_max`**: Highest numeric build suffix across all local and remote `v*+*` Git tags.
+- **`pubspec_build`**: Current `+N` in `pubspec.yaml`.
+- **Formula**: `SYNCED_BUILD = max(play_max, asc_max, tag_max, pubspec_build) + 1`
+
 ```bash
-# Syntax: ./scripts/update_app_version.sh <version_name>+<build_number>
-./scripts/update_app_version.sh 1.1.0+20
+# Bump semver and auto-compute the synchronized cross-platform build number:
+./scripts/update_app_version.sh 1.0.1
+
+# Keep current semver and bump to the next synchronized build number:
+./scripts/update_app_version.sh --build
+
+# Set an explicit build number (validated >= synchronized floor unless --force is passed):
+./scripts/update_app_version.sh 1.0.1+46
+
+# Preview the floor breakdown without modifying pubspec.yaml:
+./scripts/update_app_version.sh --dry-run 1.0.1
 ```
+
+### 5.3 Lockstep Build-Time Resolution (Order-Independent)
+- **Android (`.github/workflows/build_android.yaml` and `./scripts/release_android.sh`)**: Queries `scripts/upload_play_store.rb --next-version-code` across all bundles, APKs, and tracks (including `draft`, `inProgress`, `halted`, and `completed`), then selects `max(pubspec_build, next_play_code)` (or `max(pubspec_build, max_tag_build + 1)` when `PLAY_STORE_JSON_KEY` is unset). When `pubspec.yaml` is already synced (for example `1.0.1+46` while Play is at `45`), Android builds exact `46` and tags `HEAD` as `v1.0.1+46` (or `v1.0.1-uat+46`). If a push happens without bumping `pubspec.yaml`, Android auto-increments safely and logs a warning to run `./scripts/update_app_version.sh --build`.
+- **iOS (`./scripts/release_ios.sh`)**:
+  1. Reads `pubspec.yaml` (`BASE_BUILD`).
+  2. Checks whether an Android CI tag (`v<version>+<N>` or `v<version>-uat+<N>`) already points at `HEAD` and computes `TARGET_CANDIDATE = max(BASE_BUILD, HEAD_TAG_BUILD)`.
+  3. Queries `scripts/query_app_store_build.py --bundle-id <pkg> --next-for-version <version>` and selects `BUILD_NUMBER = max(TARGET_CANDIDATE, NEXT_ASC_CODE)`.
+- **Order Independence**:
+  - **Normal release**: Run `./scripts/update_app_version.sh 1.0.1` -> commits `1.0.1+46`. Whether iOS builds first, Android builds first, or both run in parallel across `uat` and `main`, every artifact builds `1.0.1 (46)`.
+  - **Unbumped hotfix**: If a hotfix is pushed directly to `main`, Android CI auto-bumps to `47` and tags `HEAD` (`v1.0.1+47`). Running `./scripts/release_ios.sh prod` on `HEAD` detects the tag and builds iOS `1.0.1 (47)`.
+- **Initial `1.0.0` Continuity**: Existing `1.0.0+1` release streams stay untouched and continue working via each store's collision guard (`max(BASE_BUILD, store_next)`). Synchronized cross-platform build numbers take effect cleanly starting from the next version cut (such as `./scripts/update_app_version.sh 1.0.1`). `./scripts/preflight_check.sh` also reports a non-blocking warning whenever `pubspec.yaml` lags behind local Git tags for the current version.
 
 ---
 
@@ -425,8 +523,9 @@ flutter analyze lib/ test/ integration_test/
 | Symptom / Error | Root Cause | Exact Resolution |
 | :--- | :--- | :--- |
 | **Android CI**: `Upload key certificate does not match` | Google Play App Signing expects a different certificate from the one used to sign the AAB | Go to Google Play Console ➔ **App Integrity** ➔ **Request upload key reset** and upload `android/keystores/rexone-upload-cert.pem`. |
-| **Android CI**: `Version code X has already been used` | Play Console contains a release blocked or missed by service account permissions, or a concurrent upload occurred | Verify the service account has **Release apps** permission across all tracks in Play Console, or pass `--build-number <higher_num>` locally (or bump `pubspec.yaml` via `./scripts/update_app_version.sh 1.0.0+<higher_num>`). |
+| **Android CI**: `Version code X has already been used` | Play Console contains a release blocked or missed by service account permissions, or a concurrent upload occurred | Verify the service account has **Release apps** permission across all tracks in Play Console, pass `--build-number <higher_num>` locally, or sync `pubspec.yaml` via `./scripts/update_app_version.sh --build` (or `./scripts/update_app_version.sh 1.0.1+<higher_num>`). |
 | **Android CI**: `Google Services JSON missing` | `ANDROID_GOOGLE_SERVICES_JSON` secret not configured in GitHub | Run `./scripts/copy_google_services_android.sh` and paste into GitHub Secrets. |
+| **Android Sign-In / CI**: `Release keystore SHA-1 is missing from google-services.json oauth_client`, `ApiException: 10 / 16`, or `403 access_denied` | Release upload or Play App Signing SHA-1 lacks its own Android OAuth 2.0 Client ID (editing the Firebase API key does not create one), `GOOGLE_SERVER_CLIENT_ID` is not set to Web `client_type: 3`, `google-services.json` / `ANDROID_GOOGLE_SERVICES_JSON` is stale, or OAuth consent screen is still in **Testing** | Follow **Step 3.3**: create a separate Android OAuth 2.0 Client ID per signing SHA-1 under **Google Cloud Console -> Google Auth Platform -> Clients** (keep existing clients intact), publish the consent screen under **Audience -> Publish App**, re-download `google-services.json` and confirm the SHA-1 and Web `client_type: 3` appear in `oauth_client`, set `GOOGLE_SERVER_CLIENT_ID` in `.env.prod` / `.env.uat` and `ENV_PROD` / `ENV_UAT`, update `ANDROID_GOOGLE_SERVICES_JSON` via `./scripts/copy_google_services_android.sh`, and re-run CI. |
 | **iOS**: `No suitable application records were found` | App record is missing in App Store Connect or API key lacks permissions | Create the app in App Store Connect under the registered Bundle ID (`com.rex9.rexone`). Ensure API Key has **App Manager** role. |
 | **iOS**: `Asset validation failed: invalid bundle identifier` | Native `Info.plist` bundle ID does not match App Store Connect app | Check `Info.plist` and `TARGET_ENV`. Ensure both `com.rex9.rexone` and `com.rex9.rexone.uat` are registered. |
 | **iOS**: `Could not locate built .ipa in build/ios/ipa/` | macOS iCloud Drive relocated build directory or created `.nosync` | `release_ios.sh` automatically checks `build.nosync/ios/ipa/`. If still missing, run `flutter clean && flutter pub get`. |
