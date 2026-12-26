@@ -15,6 +15,10 @@ class SpeechKeys {
   static const status = 'status';
   static const chunk = 'chunk';
   static const stop = 'stop';
+  static const cancel = 'cancel';
+  static const audioEnd = 'audio_end';
+  static const sessionId = 'session_id';
+  static const language = 'language';
   static const partial = 'partial';
   static const finalPhrase = 'final';
   static const error = 'error';

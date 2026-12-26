@@ -6,6 +6,7 @@ import 'package:get/get.dart';
 import 'package:rexone_mobile/constants/constants.dart';
 import 'package:rexone_mobile/models/models.dart';
 import 'package:rexone_mobile/routes/routes.dart';
+import 'package:rexone_mobile/services/log.service.dart';
 import 'package:rexone_mobile/services/socket.service.dart';
 import 'package:rexone_mobile/services/analytics.service.dart';
 import '../services/notification.service.dart';
@@ -187,6 +188,10 @@ class NotificationController extends GetxController {
     }
 
     final eventType = event.data?[NotificationKeys.type]?.toString() ?? '';
+    if (eventType == NotificationConstants.chatRoomStatus ||
+        event.data?[NotificationKeys.silent] == true) {
+      return;
+    }
     final opStatus = event.operationStatus?.toLowerCase() ?? '';
     if (eventType == NotificationConstants.aiResponseReady &&
         (opStatus == NotificationConstants.statusQueued ||
@@ -195,6 +200,13 @@ class NotificationController extends GetxController {
     }
 
     final eventId = event.id?.trim();
+    final eventTitle = event.title?.trim();
+    if (eventId == null ||
+        eventId.isEmpty ||
+        eventTitle == null ||
+        eventTitle.isEmpty) {
+      return;
+    }
 
     if (event.data != null) {
       try {
@@ -235,14 +247,30 @@ class NotificationController extends GetxController {
             notifications.insert(0, newNotification);
           }
         }
-      } catch (e) {
-        debugPrint('⚠️ [NotificationController] Socket parse error: $e');
+      } catch (e, stackTrace) {
+        debugPrint('[NotificationController] Socket parse error: $e');
+        if (Get.isRegistered<LogService>()) {
+          unawaited(
+            Get.find<LogService>().logError(
+              'Notification socket payload parse error',
+              error: e,
+              stackTrace: stackTrace,
+              severity: LogConstants.severityWarning,
+              metadata: const LogMetadata(
+                component: LogConstants.notificationController,
+                action: LogConstants.wsActionParseMessage,
+                endpoint: LogConstants.cableEndpoint,
+                errorType: LogConstants.wsParseError,
+              ),
+            ),
+          );
+        }
       }
     } else if (!markReadImmediately) {
       unreadCount.value++;
     }
 
-    if (markReadImmediately && eventId != null && eventId.isNotEmpty) {
+    if (markReadImmediately && eventId.isNotEmpty) {
       unawaited(_service.markAsRead(eventId));
     }
 

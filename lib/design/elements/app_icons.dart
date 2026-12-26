@@ -59,6 +59,12 @@ class AppIcons {
   IconData get volumeOff => Icons.volume_off_rounded;
   IconData get volumeDown => Icons.volume_down_rounded;
   IconData get listCheck => Icons.check_rounded;
+  IconData get sparkles => Icons.auto_awesome_rounded;
+  IconData get audioTrack => Icons.audiotrack_outlined;
+  IconData get document => Icons.description_outlined;
+  IconData get copy => Icons.copy_rounded;
+  IconData get addChat => Icons.add_comment_outlined;
+  IconData get moreVert => Icons.more_vert_rounded;
 
   // ── Audio ─────────────────────────────────────────────────────
  

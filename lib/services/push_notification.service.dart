@@ -1,5 +1,6 @@
 // lib/services/push_notification.service.dart
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -77,14 +78,17 @@ class PushNotificationService extends GetxService {
 
     if (type == NotificationConstants.aiResponseReady ||
         type == NotificationConstants.aiResponseFailed) {
+      final roomId = data?[AiKeys.roomId]?.toString() ?? '';
+      final ai = AiController.active;
+      if (ai != null && (roomId.isEmpty || roomId == ai.currentRoomId.value)) {
+        unawaited(ai.loadHistory(roomId.isEmpty ? ai.currentRoomId.value : roomId));
+      }
       final isSocketConnected =
           Get.isRegistered<SocketService>() &&
           Get.find<SocketService>().isConnected.value;
       if (isSocketConnected) return false;
 
-      final ai = AiController.active;
       if (Get.currentRoute == AppRoutes.ai && ai != null) {
-        final roomId = data?[AiKeys.roomId]?.toString() ?? '';
         if (roomId.isEmpty || roomId == ai.currentRoomId.value) {
           return false;
         }
@@ -119,6 +123,11 @@ class PushNotificationService extends GetxService {
 
         if (link != null && link.isNotEmpty) {
           AppRoutes.handleDeepLink(link);
+        } else {
+          final roomId = data?[AiKeys.roomId]?.toString();
+          if (roomId != null && roomId.isNotEmpty) {
+            AppRoutes.toAi(roomId: roomId);
+          }
         }
       });
     } catch (e) {

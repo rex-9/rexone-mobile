@@ -748,8 +748,11 @@ class FakeAiService extends AiService {
   void onInit() {}
 
   @override
-  Future<PaginatedResponse<AiRoomModel>> getRooms(
-      {int? page, int? limit}) async {
+  Future<PaginatedResponse<AiRoomModel>> getRooms({
+    int? page,
+    int? limit,
+    String? search,
+  }) async {
     return roomsResponse ??
         const PaginatedResponse<AiRoomModel>(
           records: [],
@@ -758,6 +761,25 @@ class FakeAiService extends AiService {
           success: true,
         );
   }
+
+  @override
+  Future<ApiResponse<AiRoomModel>> cancelRoom(String roomId) async {
+    return ApiResponse.success(
+      message: 'Cancelled',
+      statusCode: 200,
+      data: AiRoomModel(
+        id: roomId,
+        title: 'Chat Room',
+        messageCount: 0,
+        createdAt: DateTime.now().toIso8601String(),
+        updatedAt: DateTime.now().toIso8601String(),
+        processing: false,
+      ),
+    );
+  }
+
+  @override
+  Future<List<AiSlashPresetModel>> getPresets() async => const [];
 
   @override
   Future<PaginatedResponse<AiMessageModel>> getHistory({String? roomId}) async {
@@ -842,6 +864,9 @@ class FakeSpeechService extends GetxService
     implements SpeechService {
   @override
   final RxBool isListening = false.obs;
+
+  @override
+  String get sttLanguage => AppConstants.speechLocaleEn;
   @override
   final RxDouble voiceLevel = 0.0.obs;
   @override
@@ -865,13 +890,22 @@ class FakeSpeechService extends GetxService
   }
 
   @override
-  Future<ESpeechListenResult> startListening({String seed = ''}) async {
+  Future<ESpeechListenResult> startListening({
+    String seed = '',
+    String? language,
+    String? sessionId,
+  }) async {
     isListening.value = true;
     return ESpeechListenResult.started;
   }
 
   @override
-  Future<void> stopListening() async {
+  Future<void> stopListening({Duration? finalPhraseGrace}) async {
+    isListening.value = false;
+  }
+
+  @override
+  Future<void> cancelListening() async {
     isListening.value = false;
   }
 
@@ -1144,6 +1178,37 @@ class FakeMediaService extends MediaService {
     String? description,
     void Function(double progress)? onProgress,
     bool Function()? isCanceled,
+    bool showLoading = true,
+  }) =>
+      uploadFile(
+        filePath: filePath,
+        filename: filename,
+        type: type,
+        assetableType: assetableType,
+        assetableId: assetableId,
+        durationSecs: durationSecs,
+        folder: folder,
+        title: title,
+        description: description,
+        onProgress: onProgress,
+        isCanceled: isCanceled,
+        showLoading: showLoading,
+      );
+
+  @override
+  Future<ApiResponse<AssetModel>> uploadFile({
+    required String filePath,
+    String? filename,
+    String? type,
+    String? assetableType,
+    String? assetableId,
+    int? durationSecs,
+    String? folder,
+    String? title,
+    String? description,
+    void Function(double progress)? onProgress,
+    bool Function()? isCanceled,
+    bool showLoading = true,
   }) async {
     lastUploadedFilePath = filePath;
     lastUploadedType = type;

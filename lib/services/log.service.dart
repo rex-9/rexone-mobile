@@ -139,7 +139,7 @@ class LogService extends GetxService {
       final storageKeys = _getStorageKeys();
 
       final logMetadata = (metadata ?? const LogMetadata()).copyWith(
-        appVersion: metadata?.appVersion ?? AppInfo.version,
+        appVersion: metadata?.appVersion ?? AppInfo.fullVersion,
         endpoint:
             metadata?.endpoint ??
             (Get.currentRoute.isNotEmpty ? Get.currentRoute : null),
@@ -154,7 +154,7 @@ class LogService extends GetxService {
                   ? LogConstants.android
                   : LogConstants.mobile),
         environment: AppConfig.environment,
-        appVersion: AppInfo.version,
+        appVersion: AppInfo.fullVersion,
         os: Platform.operatingSystem,
         osVersion: Platform.operatingSystemVersion,
         device: GetPlatform.isIOS

@@ -9,6 +9,7 @@ import 'package:rexone_mobile/constants/constants.dart';
 import 'package:rexone_mobile/design/components/components.dart';
 import 'package:rexone_mobile/helpers/helpers.dart';
 import 'package:rexone_mobile/models/models.dart';
+import 'package:rexone_mobile/modules/home/home.dart';
 import 'package:rexone_mobile/modules/payment/payment.dart';
 import 'package:pin_code_fields/pin_code_fields.dart';
 import '../../../routes/app.routes.dart';
@@ -738,6 +739,9 @@ class AuthController extends GetxController {
     // Clear OneSignal user data
     if (Get.isRegistered<PushNotificationService>()) {
       _pushNotificationService.clearUser();
+    }
+    if (Get.isRegistered<HomeController>()) {
+      Get.delete<HomeController>(force: true);
     }
     await _clearOfflineMediaOnLogout();
   }

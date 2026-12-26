@@ -134,6 +134,11 @@ class AiMessageModel {
       status == EAiMessageStatus.processing.name;
   bool get isQueued => status == EAiMessageStatus.queued.name;
   bool get isFailed => status == EAiMessageStatus.failed.name;
+  bool get isCancelled => status == EAiMessageStatus.cancelled.name;
+
+  List<AssetModel> get nonTtsAssets => assets
+      .where((asset) => asset.type != AiKeys.tts && asset.url.isNotEmpty)
+      .toList(growable: false);
 
   String? get audioUrl {
     for (final asset in assets) {
@@ -265,6 +270,30 @@ class AiRoomModel {
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       processing: processing ?? this.processing,
+    );
+  }
+}
+
+class AiSlashPresetModel {
+  final String key;
+  final String name;
+  final String command;
+  final String description;
+
+  const AiSlashPresetModel({
+    required this.key,
+    required this.name,
+    required this.command,
+    required this.description,
+  });
+
+  factory AiSlashPresetModel.fromJson(Map<String, dynamic> json) {
+    final key = json[AiKeys.key]?.toString() ?? '';
+    return AiSlashPresetModel(
+      key: key,
+      name: json[AiKeys.name]?.toString() ?? key,
+      command: json[AiKeys.command]?.toString() ?? '/$key',
+      description: json[AiKeys.description]?.toString() ?? '',
     );
   }
 }

@@ -26,6 +26,7 @@ class AppThemeContextColors {
   Color get error => _context.theme.colorScheme.error;
   Color get background => _context.theme.scaffoldBackgroundColor;
   Color get surface => _context.theme.colorScheme.surface;
+  Color get surfaceVariant => _context.theme.colorScheme.surfaceContainerHighest;
   Color get card =>
       _context.theme.cardTheme.color ?? _context.theme.colorScheme.surface;
   Color get cardLit => _palette.cardLit;

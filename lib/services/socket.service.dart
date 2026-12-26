@@ -6,6 +6,9 @@ import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:rexone_mobile/config/config.dart';
 import 'package:rexone_mobile/constants/constants.dart';
+import 'package:rexone_mobile/models/models.dart';
+import 'package:rexone_mobile/services/log.service.dart';
+import 'package:rexone_mobile/services/network.service.dart';
 
 class SocketMessage {
   final String? id;
@@ -39,6 +42,12 @@ class SocketMessage {
   });
 
   factory SocketMessage.fromJson(Map<String, dynamic> json, {String? channel}) {
+    List<String>? parsedClients;
+    final rawClients = json[NotificationKeys.clients];
+    if (rawClients is List) {
+      parsedClients = rawClients.map((item) => item.toString()).toList();
+    }
+
     return SocketMessage(
       id: json[ApiKeys.id]?.toString(),
       notificationId: json[NotificationKeys.notificationId]?.toString(),
@@ -49,9 +58,7 @@ class SocketMessage {
       operationId: json[NotificationKeys.operationId]?.toString(),
       operationType: json[NotificationKeys.operationType]?.toString(),
       operationStatus: json[NotificationKeys.operationStatus]?.toString(),
-      clients: json[NotificationKeys.clients] is List
-          ? List<String>.from(json[NotificationKeys.clients] as List)
-          : null,
+      clients: parsedClients,
       data: json[SocketKeys.data] is Map
           ? Map<String, dynamic>.from(json[SocketKeys.data] as Map)
           : null,
@@ -63,21 +70,43 @@ class SocketMessage {
 
 class SocketService extends GetxService with WidgetsBindingObserver {
   WebSocket? _ws;
+  StreamSubscription<dynamic>? _wsSub;
   String? _token;
   bool _isConnecting = false;
   final RxBool isConnected = false.obs;
   int _reconnectAttempts = 0;
   static const int _maxReconnectAttempts = 5;
+  static const Duration _livenessCheckInterval = Duration(seconds: 3);
+  static const Duration _livenessTimeout = Duration(seconds: 10);
+  static const Duration _resumeStaleThreshold = Duration(seconds: 6);
   Timer? _reconnectTimer;
+  Timer? _livenessTimer;
+  DateTime? _lastFrameAt;
   bool _isInBackground = false;
+  bool _welcomed = false;
+
+  /// While true, a dropped socket is reconnected even in the background.
+  bool allowBackgroundReconnect = false;
+
+  /// Optional callback invoked when ActionCable sends a disconnect frame with
+  /// reason "unauthorized".
+  void Function(String reason)? onUnauthorizedDisconnect;
 
   final StreamController<SocketMessage> _streamController =
       StreamController<SocketMessage>.broadcast();
 
   final Set<String> _subscribed = <String>{};
   final Map<String, Completer<bool>> _pendingSubs = {};
+  final Map<String, String> _identifiers = {};
+
+  bool get isNotificationChannelReady =>
+      isConnected.value && _subscribed.contains(SocketKeys.notificationChannel);
 
   Stream<SocketMessage> get stream => _streamController.stream;
+
+  bool get _isOnline =>
+      !Get.isRegistered<NetworkService>() ||
+      Get.find<NetworkService>().isOnline.value;
 
   @override
   void onInit() {
@@ -93,31 +122,43 @@ class SocketService extends GetxService with WidgetsBindingObserver {
     super.onClose();
   }
 
-  // ============================================================
-  // APP LIFECYCLE - pause/resume reconnects around background events
-  // (e.g. Stripe checkout, Google auth, in-app browser)
-  // ============================================================
-
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     switch (state) {
       case AppLifecycleState.paused:
-      case AppLifecycleState.inactive:
       case AppLifecycleState.hidden:
-        // App went to background - set flag so any _handleDone that fires
-        // after this point (OS kills TCP asynchronously) won't schedule a
-        // reconnect that times out while the browser is in the foreground.
+        // Do NOT treat `inactive` as background on iOS (Control Center / Face ID).
         _isInBackground = true;
+        if (allowBackgroundReconnect) {
+          if (!isConnected.value && !_isConnecting) {
+            _scheduleReconnect();
+          }
+          break;
+        }
         _reconnectTimer?.cancel();
         _reconnectTimer = null;
-        debugPrint('🔌 [SocketService] App backgrounded - reconnects paused');
+        _livenessTimer?.cancel();
+        _livenessTimer = null;
 
       case AppLifecycleState.resumed:
         _isInBackground = false;
-        if (_token != null && !isConnected.value && !_isConnecting) {
-          debugPrint('🔌 [SocketService] App resumed - reconnecting...');
+        if (_token == null) break;
+        if (!isConnected.value && !_isConnecting) {
           _reconnectAttempts = 0;
           connect(_token);
+        } else if (isConnected.value) {
+          final silentFor = _lastFrameAt == null
+              ? _resumeStaleThreshold
+              : DateTime.now().difference(_lastFrameAt!);
+          if (silentFor >= _resumeStaleThreshold) {
+            _recycleSocket(resetAttempts: true);
+          } else {
+            _startLivenessWatchdog();
+            if (!_subscribed.contains(SocketKeys.notificationChannel) &&
+                _welcomed) {
+              unawaited(_subscribeNotificationChannel());
+            }
+          }
         }
 
       default:
@@ -125,24 +166,19 @@ class SocketService extends GetxService with WidgetsBindingObserver {
     }
   }
 
-  // ============================================================
-  // CONNECTION MANAGEMENT
-  // ============================================================
-
   void connect(String? token) async {
-    if (_isConnecting) {
-      debugPrint('🔌 [SocketService] Connection already in progress');
-      return;
-    }
+    if (_isConnecting) return;
 
     if (token == null || token.trim().isEmpty) {
-      debugPrint('🔌 [SocketService] No token provided, skipping WebSocket');
       disconnect();
       return;
     }
 
     final cleanToken = token.replaceAll('"', '').trim();
     if (_ws != null && isConnected.value && _token == cleanToken) {
+      if (!_subscribed.contains(SocketKeys.notificationChannel) && _welcomed) {
+        unawaited(_subscribeNotificationChannel());
+      }
       return;
     }
 
@@ -151,31 +187,51 @@ class SocketService extends GetxService with WidgetsBindingObserver {
     _isConnecting = true;
 
     final wsUrl = '${AppConfig.wsBaseUrl}/cable?token=$_token';
-
-    debugPrint('🔌 [SocketService] Connecting to WebSocket: $wsUrl');
+    debugPrint(
+      '[SocketService] Connecting to WebSocket: ${AppConfig.wsBaseUrl}/cable?token=[REDACTED]',
+    );
 
     try {
-      _ws = await WebSocket.connect(wsUrl).timeout(const Duration(seconds: 10));
+      final socket = await WebSocket.connect(wsUrl)
+          .timeout(const Duration(seconds: 10));
 
+      if (_token != cleanToken || !_isConnecting) {
+        try {
+          await socket.close(WebSocketStatus.normalClosure);
+        } catch (_) {}
+        return;
+      }
+
+      _ws = socket;
       _isConnecting = false;
       isConnected.value = true;
       _reconnectAttempts = 0;
-      debugPrint('🔌 [SocketService] WebSocket connected successfully');
+      _welcomed = false;
+      _lastFrameAt = DateTime.now();
+      _startLivenessWatchdog();
 
-      _ws!.listen(
-        _handleMessage,
-        onDone: _handleDone,
-        onError: _handleError,
+      _wsSub = socket.listen(
+        (raw) => _handleMessage(socket, raw),
+        onDone: () => _handleDone(socket),
+        onError: (Object error, StackTrace stackTrace) =>
+            _handleError(socket, error, stackTrace),
         cancelOnError: false,
       );
-
-      // Subscribe to NotificationChannel immediately upon opening.
-      // SpeechLiveChannel is subscribed only while the mic is live.
-      unawaited(subscribe(SocketKeys.notificationChannel));
-    } catch (e) {
-      debugPrint('🔌 [SocketService] WebSocket connection error: $e');
+    } catch (e, stackTrace) {
+      debugPrint('[SocketService] WebSocket connection error: $e');
       _isConnecting = false;
       isConnected.value = false;
+      final severity = _reconnectAttempts >= _maxReconnectAttempts - 1
+          ? LogConstants.severityError
+          : LogConstants.severityWarning;
+      _reportWsError(
+        message: 'WebSocket connection failed',
+        action: LogConstants.wsActionConnect,
+        errorType: LogConstants.wsConnectFailed,
+        severity: severity,
+        error: e,
+        stackTrace: stackTrace,
+      );
       _scheduleReconnect();
     }
   }
@@ -187,18 +243,48 @@ class SocketService extends GetxService with WidgetsBindingObserver {
     _cleanup();
   }
 
+  void reconnectIfNeeded() {
+    final token = _token;
+    if (token == null || token.isEmpty) return;
+    if (isConnected.value || _isConnecting) return;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    _reconnectAttempts = 0;
+    connect(token);
+  }
+
+  void _recycleSocket({bool resetAttempts = false}) {
+    final token = _token;
+    if (token == null || token.isEmpty) return;
+    if (resetAttempts) _reconnectAttempts = 0;
+    _isConnecting = false;
+    _cleanup();
+    connect(token);
+  }
+
   void _cleanup() {
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
+    _livenessTimer?.cancel();
+    _livenessTimer = null;
+    _lastFrameAt = null;
+    _welcomed = false;
     _failPendingSubs();
 
-    if (_ws != null) {
+    final sub = _wsSub;
+    _wsSub = null;
+    if (sub != null) {
+      unawaited(sub.cancel());
+    }
+
+    final existing = _ws;
+    _ws = null;
+    if (existing != null) {
       try {
-        _ws!.close();
+        existing.close(WebSocketStatus.normalClosure);
       } catch (e) {
-        debugPrint('🔌 [SocketService] Error closing socket: $e');
+        debugPrint('[SocketService] Error closing socket: $e');
       }
-      _ws = null;
     }
 
     isConnected.value = false;
@@ -215,7 +301,7 @@ class SocketService extends GetxService with WidgetsBindingObserver {
   }
 
   String _identifierFor(String channel) =>
-      jsonEncode({SocketKeys.channel: channel});
+      _identifiers[channel] ?? jsonEncode({SocketKeys.channel: channel});
 
   String? _channelFromIdentifier(dynamic identifier) {
     if (identifier == null) return null;
@@ -226,20 +312,29 @@ class SocketService extends GetxService with WidgetsBindingObserver {
       if (decoded is Map) {
         return decoded[SocketKeys.channel]?.toString();
       }
-    } catch (e) {
-      debugPrint('🔌 [SocketService] Error decoding channel identifier: $e');
+    } catch (e, stackTrace) {
+      debugPrint('[SocketService] Error decoding channel identifier: $e');
+      _reportWsError(
+        message: 'WebSocket channel identifier parse error',
+        action: LogConstants.wsActionParseMessage,
+        errorType: LogConstants.wsParseError,
+        error: e,
+        stackTrace: stackTrace,
+      );
     }
     return null;
   }
 
-  /// `confirm_subscription`, `false` on reject or timeout.
-  Future<bool> subscribe(String channel) async {
-    if (!isConnected.value) {
-      debugPrint(
-        '🔌 [SocketService] Cannot subscribe, socket is not connected',
-      );
-      return false;
-    }
+  Future<void> _subscribeNotificationChannel() async {
+    final socket = _ws;
+    final ok = await subscribe(SocketKeys.notificationChannel);
+    if (ok) return;
+    if (!identical(socket, _ws) || _token == null) return;
+    _recycleSocket();
+  }
+
+  Future<bool> subscribe(String channel, {Map<String, dynamic>? params}) async {
+    if (!isConnected.value) return false;
     if (_subscribed.contains(channel)) return true;
 
     final existing = _pendingSubs[channel];
@@ -248,15 +343,26 @@ class SocketService extends GetxService with WidgetsBindingObserver {
     final completer = Completer<bool>();
     _pendingSubs[channel] = completer;
 
+    _identifiers[channel] = jsonEncode({
+      SocketKeys.channel: channel,
+      ...?params,
+    });
     send({
       SocketKeys.command: SocketKeys.subscribe,
-      SocketKeys.identifier: _identifierFor(channel),
+      SocketKeys.identifier: _identifiers[channel],
     });
 
     try {
       return await completer.future.timeout(const Duration(seconds: 10));
-    } on TimeoutException {
-      debugPrint('🔌 [SocketService] Subscribe timeout: $channel');
+    } on TimeoutException catch (e, stackTrace) {
+      _reportWsError(
+        message: 'WebSocket subscribe timeout: $channel',
+        action: LogConstants.wsActionSubscribe,
+        errorType: LogConstants.wsSubscribeTimeout,
+        severity: LogConstants.severityWarning,
+        error: e,
+        stackTrace: stackTrace,
+      );
       return false;
     } finally {
       if (_pendingSubs[channel] == completer) {
@@ -270,6 +376,7 @@ class SocketService extends GetxService with WidgetsBindingObserver {
       SocketKeys.command: SocketKeys.unsubscribe,
       SocketKeys.identifier: _identifierFor(channel),
     });
+    _identifiers.remove(channel);
     _subscribed.remove(channel);
     final completer = _pendingSubs.remove(channel);
     if (completer != null && !completer.isCompleted) {
@@ -277,7 +384,6 @@ class SocketService extends GetxService with WidgetsBindingObserver {
     }
   }
 
-  /// Sends an Action Cable `perform` (`command: message`) on [channel].
   void perform(String channel, String action, [Map<String, dynamic>? data]) {
     send({
       SocketKeys.command: SocketKeys.message,
@@ -287,14 +393,20 @@ class SocketService extends GetxService with WidgetsBindingObserver {
   }
 
   void send(Map<String, dynamic> data) {
-    if (_ws != null && isConnected.value) {
+    final socket = _ws;
+    if (socket != null && isConnected.value) {
       try {
-        _ws!.add(jsonEncode(data));
-      } catch (e) {
-        debugPrint('📨 [SocketService] Failed to send message: $e');
+        socket.add(jsonEncode(data));
+      } catch (e, stackTrace) {
+        _reportWsError(
+          message: 'WebSocket send failed',
+          action: LogConstants.wsActionSend,
+          errorType: LogConstants.wsSendFailed,
+          error: e,
+          stackTrace: stackTrace,
+        );
+        _handleDone(socket);
       }
-    } else {
-      debugPrint('📨 [SocketService] Cannot send, socket is not connected');
     }
   }
 
@@ -311,122 +423,226 @@ class SocketService extends GetxService with WidgetsBindingObserver {
     }
   }
 
-  // ============================================================
-  // PROTOCOL & MESSAGE HANDLING
-  // ============================================================
-
-  void _handleMessage(dynamic raw) {
+  void _handleMessage(WebSocket socket, dynamic raw) {
+    if (!identical(socket, _ws)) return;
+    _lastFrameAt = DateTime.now();
     try {
-      final Map<String, dynamic> data = jsonDecode(raw.toString());
+      final decoded = jsonDecode(raw.toString());
+      if (decoded is! Map) {
+        throw const FormatException('WebSocket frame is not a JSON object');
+      }
+      final data = Map<String, dynamic>.from(decoded);
       final frameType = data[SocketKeys.type]?.toString();
       final channel = _channelFromIdentifier(data[SocketKeys.identifier]);
 
-      // Welcome message
-      if (frameType == 'welcome') {
-        debugPrint('👋 [SocketService] Action Cable welcome');
+      if (frameType == SocketConstants.welcome) {
+        _welcomed = true;
+        unawaited(_subscribeNotificationChannel());
         return;
       }
 
-      // Ping keepalive - silent
-      if (frameType == 'ping') {
-        return;
-      }
+      if (frameType == SocketConstants.ping) return;
 
-      // Subscription confirmation
-      if (frameType == 'confirm_subscription') {
-        debugPrint(
-          '✅ [SocketService] Subscription confirmed: ${data[SocketKeys.identifier]}',
-        );
+      if (frameType == SocketConstants.confirmSubscription) {
         _completeSubscribe(channel, true);
         return;
       }
 
-      // Reject (bad token / auth failure)
-      if (frameType == 'reject_subscription') {
-        debugPrint(
-          '🚫 [SocketService] Subscription REJECTED: ${data[SocketKeys.identifier]}',
+      if (frameType == SocketConstants.rejectSubscription) {
+        _reportWsError(
+          message: 'WebSocket subscription rejected: ${channel ?? 'unknown'}',
+          action: LogConstants.wsActionSubscribe,
+          errorType: LogConstants.wsSubscribeRejected,
+          severity: LogConstants.severityError,
         );
         _completeSubscribe(channel, false);
         return;
       }
 
-      // Action Cable channel broadcast wrapper: { type: null, message: { type, message, data, created_at } }
+      if (frameType == 'disconnect') {
+        final reason = data['reason']?.toString() ?? 'unknown';
+        final shouldReconnect = data['reconnect'] != false;
+        _reportWsError(
+          message: 'WebSocket server disconnect: $reason',
+          action: LogConstants.wsActionDisconnect,
+          errorType: LogConstants.wsServerDisconnect,
+          severity: reason == 'unauthorized'
+              ? LogConstants.severityError
+              : LogConstants.severityWarning,
+        );
+        if (reason == 'unauthorized') {
+          onUnauthorizedDisconnect?.call(reason);
+          disconnect();
+          return;
+        }
+        _cleanup();
+        if (shouldReconnect && _token != null) {
+          _scheduleReconnect();
+        }
+        return;
+      }
+
       if (data[SocketKeys.message] != null && data[SocketKeys.message] is Map) {
         final payload = Map<String, dynamic>.from(
           data[SocketKeys.message] as Map,
-        );
-        final msgType = payload[SocketKeys.type]?.toString() ?? '?';
-        final msgText = payload[SocketKeys.message]?.toString() ?? '';
-        final msgData = payload[SocketKeys.data];
-        debugPrint(
-          '📨 [SocketService] Broadcast received'
-          ' | channel=$channel'
-          ' | type=$msgType'
-          ' | message="$msgText"'
-          ' | data=$msgData',
         );
         final socketMsg = SocketMessage.fromJson(payload, channel: channel);
         _notifyListeners(socketMsg);
         return;
       }
-
-      // Unknown frame - log it so we can debug
-      debugPrint(
-        '⚠️ [SocketService] Unhandled frame type=$frameType | raw=$raw',
+    } catch (e, stackTrace) {
+      debugPrint('[SocketService] JSON parse error: $e');
+      _reportWsError(
+        message: 'WebSocket inbound frame parse error',
+        action: LogConstants.wsActionParseMessage,
+        errorType: LogConstants.wsParseError,
+        error: e,
+        stackTrace: stackTrace,
       );
-    } catch (e) {
-      debugPrint('⚠️ [SocketService] JSON parse error: $e | raw=$raw');
     }
   }
 
-  void _handleDone() {
-    debugPrint('🔌 [SocketService] WebSocket connection closed');
+  void _handleDone(WebSocket socket) {
+    if (!identical(socket, _ws)) return;
+    final closeCode = socket.closeCode;
+    _livenessTimer?.cancel();
+    _livenessTimer = null;
+    _lastFrameAt = null;
+    _welcomed = false;
+    final sub = _wsSub;
+    _wsSub = null;
+    if (sub != null) {
+      unawaited(sub.cancel());
+    }
+    _ws = null;
     isConnected.value = false;
     _isConnecting = false;
     _failPendingSubs();
+
+    if (closeCode != null &&
+        closeCode != WebSocketStatus.normalClosure &&
+        closeCode != WebSocketStatus.goingAway) {
+      _reportWsError(
+        message: 'WebSocket closed unexpectedly',
+        action: LogConstants.wsActionDisconnect,
+        errorType: LogConstants.wsRuntimeError,
+        severity: LogConstants.severityWarning,
+        statusCode: closeCode,
+      );
+    }
+
     if (_token != null) {
       _scheduleReconnect();
     }
   }
 
-  void _handleError(dynamic error) {
-    debugPrint('❌ [SocketService] WebSocket runtime error: $error');
+  void _startLivenessWatchdog() {
+    _livenessTimer?.cancel();
+    _livenessTimer = Timer.periodic(_livenessCheckInterval, (_) {
+      final socket = _ws;
+      if (!isConnected.value || socket == null || _lastFrameAt == null) return;
+      final silentFor = DateTime.now().difference(_lastFrameAt!);
+      if (silentFor <= _livenessTimeout) return;
+
+      _reportWsError(
+        message: 'WebSocket liveness timeout',
+        action: LogConstants.wsActionLiveness,
+        errorType: LogConstants.wsLivenessTimeout,
+        severity: LogConstants.severityWarning,
+      );
+      _handleDone(socket);
+      try {
+        socket.close(WebSocketStatus.goingAway);
+      } catch (_) {}
+    });
+  }
+
+  void _handleError(WebSocket socket, Object error, StackTrace stackTrace) {
+    if (!identical(socket, _ws)) return;
+    _reportWsError(
+      message: 'WebSocket stream runtime error',
+      action: LogConstants.wsActionDisconnect,
+      errorType: LogConstants.wsRuntimeError,
+      severity: LogConstants.severityWarning,
+      error: error,
+      stackTrace: stackTrace,
+    );
   }
 
   void _scheduleReconnect() {
-    if (_isInBackground) {
-      // WebSocket closed while app is backgrounded (e.g. Stripe checkout open).
-      // Don't try to reconnect - didChangeAppLifecycleState(resumed) will do it.
-      debugPrint(
-        '🔄 [SocketService] Skipping reconnect - app is in background',
-      );
-      return;
-    }
-    if (_reconnectAttempts < _maxReconnectAttempts && _token != null) {
-      _reconnectAttempts++;
-      final delay = Duration(seconds: 2 * _reconnectAttempts);
-      debugPrint(
-        '🔄 [SocketService] Reconnecting in ${delay.inSeconds}s (attempt $_reconnectAttempts/$_maxReconnectAttempts)...',
-      );
+    if (_isInBackground && !allowBackgroundReconnect) return;
 
+    final keepTrying = allowBackgroundReconnect;
+    if ((keepTrying || _reconnectAttempts < _maxReconnectAttempts) &&
+        _token != null) {
+      _reconnectAttempts++;
+      var delay = Duration(seconds: 2 * _reconnectAttempts);
+      if (delay > const Duration(seconds: 10)) {
+        delay = const Duration(seconds: 10);
+      }
       _reconnectTimer?.cancel();
       _reconnectTimer = Timer(delay, () {
-        if (_token != null && !_isInBackground) {
+        if (_token != null && (!_isInBackground || allowBackgroundReconnect)) {
           connect(_token);
         }
       });
     } else {
-      debugPrint('❌ [SocketService] Max reconnect attempts reached');
       _isConnecting = false;
+      _reportWsError(
+        message: 'WebSocket max reconnect attempts reached',
+        action: LogConstants.wsActionReconnectExhausted,
+        errorType: LogConstants.wsReconnectExhausted,
+        severity: LogConstants.severityError,
+      );
     }
   }
 
-  // ============================================================
-  // BROADCAST
-  // ============================================================
+  void _reportWsError({
+    required String message,
+    required String action,
+    required String errorType,
+    String severity = LogConstants.severityError,
+    int? statusCode,
+    Object? error,
+    StackTrace? stackTrace,
+  }) {
+    if (!_isOnline) return;
+    if (_isInBackground && !allowBackgroundReconnect) return;
+    if (!Get.isRegistered<LogService>()) return;
 
-  /// Broadcasts [msg] to all [stream] subscribers.
-  /// [SocketController] is the single subscriber for the app lifetime.
+    unawaited(
+      Get.find<LogService>().logError(
+        message,
+        error: error,
+        stackTrace: stackTrace,
+        severity: severity,
+        metadata: LogMetadata(
+          component: LogConstants.socketService,
+          action: action,
+          endpoint: LogConstants.cableEndpoint,
+          attempt: _reconnectAttempts > 0 ? _reconnectAttempts : null,
+          statusCode: statusCode,
+          errorType: errorType,
+        ),
+      ),
+    );
+  }
+
+  @visibleForTesting
+  void debugInjectRawFrame(WebSocket socket, dynamic raw) =>
+      _handleMessage(socket, raw);
+
+  @visibleForTesting
+  void debugHandleDone(WebSocket socket) => _handleDone(socket);
+
+  @visibleForTesting
+  void debugAttachSocketForTest(WebSocket socket, {required String token}) {
+    _ws = socket;
+    _token = token;
+    isConnected.value = true;
+    _lastFrameAt = DateTime.now();
+  }
+
   void _notifyListeners(SocketMessage msg) {
     _streamController.add(msg);
   }

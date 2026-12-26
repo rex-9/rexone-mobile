@@ -47,6 +47,7 @@ class MediaService extends GetxService {
     String? description,
     void Function(double progress)? onProgress,
     bool Function()? isCanceled,
+    bool showLoading = true,
   }) =>
       uploadFile(
         filePath: filePath,
@@ -60,6 +61,7 @@ class MediaService extends GetxService {
         description: description,
         onProgress: onProgress,
         isCanceled: isCanceled,
+        showLoading: showLoading,
       );
 
   /// Uploads any media or document file directly to object storage in chunks
@@ -76,6 +78,7 @@ class MediaService extends GetxService {
     String? description,
     void Function(double progress)? onProgress,
     bool Function()? isCanceled,
+    bool showLoading = true,
   }) async {
     final direct = await _directUpload.uploadFile(
       filePath: filePath,
@@ -123,7 +126,7 @@ class MediaService extends GetxService {
     final response = await _api.postMultipart(
       ServerRoutes.uploadAsset,
       form,
-      showLoading: true,
+      showLoading: showLoading,
     );
 
     return _api.parseRecord<AssetModel>(

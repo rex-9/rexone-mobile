@@ -40,6 +40,7 @@ class AppRoutes {
   static const String payment = '/payment';
   static const String checkout = '/checkout';
   static const String ai = '/ai';
+  static const String chatRooms = '/chat-rooms';
   static const String profile = '/profile';
   static const String notifications = '/notifications';
   static const String mediaPlaylist = '/media-playlist';
@@ -105,7 +106,15 @@ class AppRoutes {
             PaymentKeys.sessionId: sessionId,
         },
       );
-  static void toAi() => Get.toNamed(ai);
+  static void toChatRooms() => Get.toNamed(chatRooms);
+  static void toAi({String? roomId, String? roomTitle}) {
+    final args = <String, dynamic>{
+      if (roomId != null && roomId.isNotEmpty) AiKeys.roomId: roomId,
+      if (roomTitle != null && roomTitle.isNotEmpty)
+        AiKeys.roomTitle: roomTitle,
+    };
+    Get.toNamed(ai, arguments: args.isEmpty ? null : args);
+  }
   static void toProfile() => Get.toNamed(profile);
   static void toNotifications() => Get.toNamed(notifications);
   static void toPlaylist() => Get.toNamed(mediaPlaylist);
@@ -350,7 +359,7 @@ class AppRoutes {
       page: () => const HomePage(),
       binding: BindingsBuilder(() {
         if (!Get.isRegistered<HomeController>()) {
-          Get.put(HomeController());
+          Get.put(HomeController(), permanent: true);
         }
       }),
       middlewares: [GuardRoutes()],
@@ -373,6 +382,14 @@ class AppRoutes {
       page: () => const CheckoutWebViewPage(),
       binding: BindingsBuilder(() {
         Get.lazyPut<CheckoutController>(() => CheckoutController());
+      }),
+      middlewares: [GuardRoutes()],
+    ),
+    GetPage(
+      name: chatRooms,
+      page: () => const ChatRoomsPage(),
+      binding: BindingsBuilder(() {
+        Get.lazyPut<ChatRoomsController>(() => ChatRoomsController());
       }),
       middlewares: [GuardRoutes()],
     ),

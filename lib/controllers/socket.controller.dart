@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:rexone_mobile/constants/constants.dart';
 import 'package:rexone_mobile/design/components/components.dart';
+import 'package:rexone_mobile/models/models.dart';
 import 'package:rexone_mobile/routes/routes.dart';
 import 'package:rexone_mobile/services/services.dart';
 import '../modules/ai/ai.dart';
@@ -27,7 +28,34 @@ class SocketController extends GetxController {
   void onInit() {
     super.onInit();
     _socket = Get.find<SocketService>();
-    _sub = _socket.stream.listen(_handleEvent);
+    _socket.onUnauthorizedDisconnect = _handleUnauthorizedDisconnect;
+    _sub = _socket.stream.listen(
+      _handleEvent,
+      onError: (Object error, StackTrace stackTrace) {
+        if (Get.isRegistered<LogService>()) {
+          unawaited(
+            Get.find<LogService>().logError(
+              'SocketController stream error',
+              error: error,
+              stackTrace: stackTrace,
+              severity: LogConstants.severityError,
+              metadata: LogMetadata(
+                component: LogConstants.socketController,
+                action: LogConstants.wsActionDispatch,
+                endpoint: LogConstants.cableEndpoint,
+                errorType: LogConstants.wsListenerError,
+              ),
+            ),
+          );
+        }
+      },
+    );
+  }
+
+  void _handleUnauthorizedDisconnect(String _) {
+    if (Get.isRegistered<AuthController>()) {
+      unawaited(Get.find<AuthController>().getCurrentUser());
+    }
   }
 
   @override
@@ -127,6 +155,7 @@ class SocketController extends GetxController {
 
   @visibleForTesting
   bool shouldSuppressToast(SocketMessage event, EWsEventType eventType) {
+    if (eventType == EWsEventType.chatRoomStatus) return true;
     if (event.data?[NotificationKeys.silent] == true) return true;
     if (_isIntermediateAiEvent(event, eventType)) return true;
 
@@ -169,7 +198,7 @@ class SocketController extends GetxController {
       return;
     }
 
-    AppRoutes.toAi();
+    AppRoutes.toAi(roomId: roomId);
   }
 
   void _showSnackbar(
@@ -233,37 +262,81 @@ class SocketController extends GetxController {
   // DISPATCH - per-controller data refresh / navigation
   // ============================================================
 
+  Future<void> _guardDispatch(Type target, FutureOr<void> Function() fn) async {
+    try {
+      await fn();
+    } catch (error, stackTrace) {
+      debugPrint('[SocketController] Dispatch error in $target: $error');
+      if (Get.isRegistered<LogService>()) {
+        unawaited(
+          Get.find<LogService>().logError(
+            'Socket event dispatch failed ($target)',
+            error: error,
+            stackTrace: stackTrace,
+            severity: LogConstants.severityError,
+            metadata: LogMetadata(
+              component: LogConstants.socketController,
+              action: LogConstants.wsActionDispatch,
+              endpoint: LogConstants.cableEndpoint,
+              errorType: LogConstants.wsListenerError,
+            ),
+          ),
+        );
+      }
+    }
+  }
+
   Future<void> _dispatch(SocketMessage event, EWsEventType eventType) async {
-    // --- Payment ---
-    if (Get.isRegistered<PaymentController>()) {
-      await Get.find<PaymentController>().onSocketEvent(
-        eventType,
-        event.message,
-      );
-    }
+    await _guardDispatch(PaymentController, () async {
+      if (Get.isRegistered<PaymentController>()) {
+        await Get.find<PaymentController>().onSocketEvent(
+          eventType,
+          event.message,
+        );
+      }
+    });
 
-    // --- AI ---
     final isIntermediateAi = _isIntermediateAiEvent(event, eventType);
-    if (Get.isRegistered<AiController>() && !isIntermediateAi) {
-      final roomId = event.data?[AiKeys.roomId]?.toString();
-      final messageId = event.data?[AiKeys.messageId]?.toString();
-      await Get.find<AiController>().onSocketEvent(
-        eventType,
-        roomId,
-        messageId: messageId,
-      );
-    }
+    final isChatRoomStatus = eventType == EWsEventType.chatRoomStatus;
 
-    // --- Notification ---
-    if (Get.isRegistered<NotificationController>() && !isIntermediateAi) {
-      final viewedInActiveAiRoom =
-          (eventType == EWsEventType.aiResponseReady ||
-              eventType == EWsEventType.aiResponseFailed) &&
-          _isViewedInActiveAiRoom(event);
-      Get.find<NotificationController>().onSocketNotification(
-        event,
-        markReadImmediately: viewedInActiveAiRoom,
-      );
-    }
+    await _guardDispatch(ChatRoomsController, () {
+      if (isChatRoomStatus && Get.isRegistered<ChatRoomsController>()) {
+        final roomId = event.data?[AiKeys.roomId]?.toString();
+        if (roomId != null && roomId.isNotEmpty) {
+          Get.find<ChatRoomsController>().applyRoomStatus(
+            roomId: roomId,
+            processing: event.data?[AiKeys.processing] == true,
+          );
+        }
+      }
+    });
+
+    await _guardDispatch(AiController, () async {
+      if (Get.isRegistered<AiController>() && !isIntermediateAi) {
+        final roomId = event.data?[AiKeys.roomId]?.toString();
+        final messageId = event.data?[AiKeys.messageId]?.toString();
+        await Get.find<AiController>().onSocketEvent(
+          eventType,
+          roomId,
+          messageId: messageId,
+          data: event.data,
+        );
+      }
+    });
+
+    await _guardDispatch(NotificationController, () {
+      if (Get.isRegistered<NotificationController>() &&
+          !isIntermediateAi &&
+          !isChatRoomStatus) {
+        final viewedInActiveAiRoom =
+            (eventType == EWsEventType.aiResponseReady ||
+                eventType == EWsEventType.aiResponseFailed) &&
+            _isViewedInActiveAiRoom(event);
+        Get.find<NotificationController>().onSocketNotification(
+          event,
+          markReadImmediately: viewedInActiveAiRoom,
+        );
+      }
+    });
   }
 }

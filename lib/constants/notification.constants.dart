@@ -25,6 +25,7 @@ class NotificationConstants {
   static const String subscriptionResumed = 'subscription_resumed';
   static const String welcome = 'welcome';
   static const String aiResponseReady = 'ai_response_ready';
+  static const String chatRoomStatus = 'chat_room_status';
   static const String assetCompressed = 'asset_compressed';
   static const String paymentFailed = 'payment_failed';
   static const String subscriptionCanceled = 'subscription_canceled';

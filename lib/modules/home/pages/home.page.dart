@@ -133,7 +133,7 @@ class HomePage extends GetView<AuthController> {
                     AppButton(
                       type: EButtonType.secondary,
                       text: '🤖 ${AppLocales.ai.title.tr}',
-                      onPressed: AppRoutes.toAi,
+                      onPressed: AppRoutes.toChatRooms,
                     ),
                     SizedBox(height: Design.spacing.md),
                     AppButton(

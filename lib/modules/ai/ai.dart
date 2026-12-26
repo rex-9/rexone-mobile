@@ -2,6 +2,10 @@
 export 'requests/requests.dart';
 export 'models/models.dart';
 export 'pages/ai.page.dart';
+export 'pages/chat_rooms.page.dart';
 export './controllers/ai.controller.dart';
+export './controllers/chat_rooms.controller.dart';
 export './services/ai.service.dart';
 export 'components/voice_level_bars.dart';
+export 'components/ai_thinking_badge.dart';
+export 'components/app_ask_composer.dart';

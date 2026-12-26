@@ -57,15 +57,56 @@ class AiService extends GetxService {
   // ============================================================
   // ROOMS
   // ============================================================
-  Future<PaginatedResponse<AiRoomModel>> getRooms({int? page, int? limit}) async {
+  Future<PaginatedResponse<AiRoomModel>> getRooms({
+    int? page,
+    int? limit,
+    String? search,
+  }) async {
     final query = <String, dynamic>{};
     if (page != null) query[ApiKeys.page] = page.toString();
     if (limit != null) query[ApiKeys.limit] = limit.toString();
-    final response = await _api.get(ServerRoutes.aiRooms, query: query);
+    if (search != null && search.trim().isNotEmpty) {
+      query[AiKeys.search] = search.trim();
+    }
+    final response = await _api.get(
+      ServerRoutes.aiRooms,
+      query: query,
+      showLoading: false,
+    );
     return _api.parsePagyList<AiRoomModel>(
       response,
       AiRoomModel.fromJson,
     );
+  }
+
+  Future<ApiResponse<AiRoomModel>> cancelRoom(String roomId) async {
+    final response = await _api.post(
+      ServerRoutes.chatRoomCancel(roomId),
+      const <String, dynamic>{},
+      showLoading: false,
+    );
+    return _api.parseRecord<AiRoomModel>(
+      response,
+      AiRoomModel.fromJson,
+    );
+  }
+
+  Future<List<AiSlashPresetModel>> getPresets() async {
+    final response = await _api.get(
+      ServerRoutes.chatPresets,
+      showLoading: false,
+    );
+    final raw = response.body;
+    if (raw is Map && raw['data'] is List) {
+      return (raw['data'] as List)
+          .whereType<Map>()
+          .map(
+            (item) =>
+                AiSlashPresetModel.fromJson(Map<String, dynamic>.from(item)),
+          )
+          .toList(growable: false);
+    }
+    return const [];
   }
 
   Future<ApiResponse<AiRoomModel>> createRoom(CreateRoomRequest request) async {

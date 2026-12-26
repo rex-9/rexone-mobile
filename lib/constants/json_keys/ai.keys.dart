@@ -49,4 +49,14 @@ class AiKeys {
   static const operationId = 'operation_id';
   static const operationType = 'operation_type';
   static const link = 'link';
+  static const assetIds = 'asset_ids';
+  static const locale = 'locale';
+  static const context = 'context';
+  static const search = 'search';
+  static const key = 'key';
+  static const command = 'command';
+  static const description = 'description';
+  static const profileKey = 'profile_key';
+  static const cancelledAt = 'cancelled_at';
+  static const cancelledCount = 'cancelled_count';
 }

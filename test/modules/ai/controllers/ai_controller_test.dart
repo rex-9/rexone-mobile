@@ -23,6 +23,7 @@ void main() {
 
     Get.put<AiService>(fakeAi);
     Get.put<SpeechService>(fakeSpeech);
+    Get.put<MediaService>(FakeMediaService());
     Get.put<PermissionService>(fakePermissions);
 
     controller = Get.put(AiController());
@@ -86,8 +87,8 @@ void main() {
         statusCode: 200,
         data: AiMessageModel(
           id: 'msg_1',
-          role: EChatRole.assistant.name,
-          content: 'Hello',
+          role: EChatRole.user.name,
+          content: 'Test message',
           roomId: 'room_123',
           createdAt: DateTime.now().toIso8601String(),
         ),

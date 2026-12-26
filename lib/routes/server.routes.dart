@@ -41,7 +41,7 @@ class ServerRoutes {
   static String get userVersion => api('/client/versions/user-version');
 
   // Users
-  static String get currentUser => api('/users/current');
+  static String get currentUser => api('/users/me');
 
   // Public runtime settings
   static String get publicSettings => api('/settings/public');
@@ -82,6 +82,8 @@ class ServerRoutes {
   static String aiRename(String id) => api('/chat/rooms/$id');
   static String get aiRooms => api('/chat/rooms');
   static String aiDeleteRoom(String id) => api('/chat/rooms/$id');
+  static String chatRoomCancel(String id) => api('/chat/rooms/$id/cancel');
+  static String get chatPresets => api('/chat/presets');
 
   // Speech service api
   static String get textToSpeech => api('/speech/tts');

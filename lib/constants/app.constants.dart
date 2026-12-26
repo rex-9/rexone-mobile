@@ -31,6 +31,10 @@ class AppConstants {
   static const platformWeb = 'web';
   static const platformMobile = 'mobile';
   static const bearerPrefix = 'Bearer ';
+  static const localeEn = 'en';
+  static const localeMy = 'my';
+  static const speechLocaleEn = 'en-US';
+  static const speechLocaleMy = 'my-MM';
 
   // Chat voice
   static const chatVoiceLevelBarCount = 12;

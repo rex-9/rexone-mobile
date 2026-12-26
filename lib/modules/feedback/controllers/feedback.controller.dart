@@ -49,7 +49,7 @@ class FeedbackController extends GetxController {
     try {
       isSubmitting.value = true;
 
-      final appVersion = AppInfo.version;
+      final appVersion = AppInfo.fullVersion;
       final currentRoute = Get.currentRoute.isNotEmpty ? Get.currentRoute : '/';
       final localeTag =
           Get.locale?.toLanguageTag() ??

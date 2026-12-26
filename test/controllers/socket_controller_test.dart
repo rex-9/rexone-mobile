@@ -188,6 +188,7 @@ void main() {
       );
 
       Get.put<AiService>(FakeAiService());
+      Get.put<MediaService>(FakeMediaService());
       Get.put<PermissionService>(FakePermissionService());
       final ai = Get.put(AiController());
       ai.currentRoomId.value = 'room-1';

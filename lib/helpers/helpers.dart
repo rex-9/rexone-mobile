@@ -8,3 +8,8 @@ export 'url.helper.dart';
 export 'file_size.helper.dart';
 export 'app_info.helper.dart';
 export 'money.helper.dart';
+export 'slash_command_input.helper.dart';
+export 'voice_dictation_guard.dart';
+export 'chat_message_stitcher.helper.dart';
+export 'media_upload.helper.dart';
+export 'media_picker.helper.dart';

@@ -240,6 +240,24 @@ class _AiLocales {
   final aiTranscriptionFailed = 'ai.ai_transcription_failed';
   final aiTtsFailed = 'ai.ai_tts_failed';
   final aiTtsEmpty = 'ai.ai_tts_empty';
+
+  // Composer, rooms, and message actions
+  final attachFile = 'ai.attach_file';
+  final takePhoto = 'ai.take_photo';
+  final photoLibrary = 'ai.photo_library';
+  final browseFiles = 'ai.browse_files';
+  final browseFilesHint = 'ai.browse_files_hint';
+  final uploading = 'ai.uploading';
+  final copy = 'ai.copy';
+  final retry = 'ai.retry';
+  final stop = 'ai.stop';
+  final stopped = 'ai.stopped';
+  final rename = 'ai.rename';
+  final renameChat = 'ai.rename_chat';
+  final chatTitle = 'ai.chat_title';
+  final searchChats = 'ai.search_chats';
+  final startNewChatHint = 'ai.start_new_chat_hint';
+  final thinkingShort = 'ai.thinking_short';
 }
 
 class _PaymentLocales {

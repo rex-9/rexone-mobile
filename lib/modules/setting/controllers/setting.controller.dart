@@ -113,7 +113,7 @@ class SettingController extends GetxController {
 
   // ===== APP VERSION =====
   void _loadAppVersion() {
-    appVersion.value = AppInfo.version;
+    appVersion.value = AppInfo.fullVersion;
   }
 
   // ===== THEME METHODS =====

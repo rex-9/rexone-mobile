@@ -11,7 +11,7 @@ enum EAuthProvider { email, google }
 
 enum EChatRole { system, user, assistant }
 
-enum EAiMessageStatus { queued, processing, completed, failed }
+enum EAiMessageStatus { queued, processing, completed, failed, cancelled }
 
 enum EThemePreference { light, dark }
 
@@ -28,6 +28,7 @@ enum EWsEventType {
   welcome('welcome'),
   aiResponseReady('ai_response_ready'),
   aiResponseFailed('ai_response_failed'),
+  chatRoomStatus('chat_room_status'),
   ttsReady('tts_ready'),
   ttsFailed('tts_failed'),
   inAppNotification('in_app_notification'),
