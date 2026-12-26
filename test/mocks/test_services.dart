@@ -972,6 +972,9 @@ class FakeNetworkService extends GetxService implements NetworkService {
   final RxBool isRestored = false.obs;
 
   @override
+  final RxInt networkChangeCount = 0.obs;
+
+  @override
   void onInit() {}
 
   @override

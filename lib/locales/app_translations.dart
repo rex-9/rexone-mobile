@@ -62,6 +62,12 @@ class AppTranslations extends Translations {
       AppLocales.common.connectionLost: 'Offline mode',
       AppLocales.common.connectionRestored: 'Connection is safe and sound',
       AppLocales.common.noInternet: 'No internet connection',
+      AppLocales.common.offlineFeatureAlert:
+          'You are offline. Check your internet connection or VPN and try again.',
+      AppLocales.common.connectionInterrupted:
+          'Could not reach the server. Check your internet connection or VPN and try again.',
+      AppLocales.common.vpnHint:
+          'Having trouble connecting? Depending on your network or country, try toggling your VPN on or off.',
       AppLocales.common.today: 'Today',
       AppLocales.common.yesterday: 'Yesterday',
       AppLocales.common.tomorrow: 'Tomorrow',
@@ -95,7 +101,7 @@ class AppTranslations extends Translations {
       AppLocales.auth.initial.googleTooManyAttempts:
           'Too many attempts. Please wait @seconds seconds and try again.',
       AppLocales.auth.initial.connectionFailed:
-          'Connection failed. Please try again.',
+          'Could not connect. Check your internet connection or VPN and try again.',
       AppLocales.auth.initial.goBack: 'Go Back',
 
       // Auth SignIn Passcode
@@ -515,6 +521,12 @@ class AppTranslations extends Translations {
       AppLocales.common.connectionRestored:
           'အင်တာနက်လိုင်း ပြန်လည်ကောင်းမွန်သွားပါပြီ',
       AppLocales.common.noInternet: 'အင်တာနက်လိုင်း မရှိပါ',
+      AppLocales.common.offlineFeatureAlert:
+          'အင်တာနက် မရှိပါ။ အင်တာနက်လိုင်း သို့မဟုတ် VPN ကို စစ်ဆေးပြီး ထပ်စမ်းပါ။',
+      AppLocales.common.connectionInterrupted:
+          'ဆာဗာနှင့် ချိတ်ဆက်မရပါ။ အင်တာနက်လိုင်း သို့မဟုတ် VPN ကို စစ်ဆေးပြီး ထပ်စမ်းပါ။',
+      AppLocales.common.vpnHint:
+          'ချိတ်ဆက်မရပါက အင်တာနက်လိုင်းပေါ်မူတည်၍ VPN ဖွင့် သို့မဟုတ် ပိတ်ကြည့်ပါ။',
       AppLocales.common.today: 'ယနေ့',
       AppLocales.common.yesterday: 'မနေ့က',
       AppLocales.common.tomorrow: 'မနက်ဖြန်',
@@ -547,7 +559,8 @@ class AppTranslations extends Translations {
       AppLocales.auth.initial.googleFailure: 'Google ဖြင့် အတည်ပြု၍ မရပါ!',
       AppLocales.auth.initial.googleTooManyAttempts:
           'အကြိမ်များလွန်းပါသည်။ @seconds စက္ကန့် စောင့်ပြီး ထပ်စမ်းပါ။',
-      AppLocales.auth.initial.connectionFailed: 'ချိတ်ဆက်မှု မရပါ။ ထပ်စမ်းပါ။',
+      AppLocales.auth.initial.connectionFailed:
+          'ချိတ်ဆက်မရပါ။ အင်တာနက်လိုင်း သို့မဟုတ် VPN ကို စစ်ဆေးပြီး ထပ်စမ်းပါ။',
       AppLocales.auth.initial.goBack: 'နောက်သို့',
 
       // Auth SignIn Passcode

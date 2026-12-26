@@ -44,6 +44,7 @@ class AiController extends GetxController with WidgetsBindingObserver {
   Worker? _playbackWorker;
   Worker? _socketReconnectWorker;
   Timer? _watchdogTimer;
+  Timer? _ttsLoadingTimeoutTimer;
   VoiceDictationGuard? _dictationGuard;
 
   RxBool get isRecording => _speech.isListening;
@@ -127,6 +128,8 @@ class AiController extends GetxController with WidgetsBindingObserver {
       active = null;
     }
     _stopWatchdog();
+    _ttsLoadingTimeoutTimer?.cancel();
+    _ttsLoadingTimeoutTimer = null;
     _liveTextWorker?.dispose();
     _playbackWorker?.dispose();
     _socketReconnectWorker?.dispose();
@@ -182,6 +185,8 @@ class AiController extends GetxController with WidgetsBindingObserver {
 
   void _clearTtsQueue(String? messageId) {
     if (messageId != null && activeTtsMessageId.value != messageId) return;
+    _ttsLoadingTimeoutTimer?.cancel();
+    _ttsLoadingTimeoutTimer = null;
     isTtsLoading.value = false;
     if (!_speech.isPlaying.value) {
       activeTtsMessageId.value = null;
@@ -290,6 +295,7 @@ class AiController extends GetxController with WidgetsBindingObserver {
   }) async {
     final clean = text.trim();
     if (clean.isEmpty || _isSubmitting || isProcessing.value) return;
+    if (!requireOnline()) return;
 
     _isSubmitting = true;
 
@@ -359,14 +365,18 @@ class AiController extends GetxController with WidgetsBindingObserver {
       } else {
         messages.remove(optimisticMessage);
         AppSnackbar.error(
-          response.error ?? AppLocales.ai.aiSendMessageFailed.tr,
+          response.isNetworkError
+              ? response.message
+              : (response.error ?? AppLocales.ai.aiSendMessageFailed.tr),
         );
         isProcessing.value = false;
         _stopWatchdog();
       }
-    } catch (_) {
+    } catch (e) {
       messages.remove(optimisticMessage);
-      AppSnackbar.error(AppLocales.ai.aiResponseFailed.tr);
+      AppSnackbar.error(
+        friendlyNetworkError(e, fallback: AppLocales.ai.aiResponseFailed.tr),
+      );
       isProcessing.value = false;
       _stopWatchdog();
     } finally {
@@ -458,6 +468,7 @@ class AiController extends GetxController with WidgetsBindingObserver {
   }
 
   Future<void> clearHistory() async {
+    if (!requireOnline()) return;
     try {
       final response = await _ai.clearHistory(roomId: currentRoomId.value);
       if (response.success) {
@@ -520,6 +531,7 @@ class AiController extends GetxController with WidgetsBindingObserver {
 
   Future<void> startListening() async {
     if (isProcessing.value || activeTtsMessageId.value != null) return;
+    if (!requireOnline()) return;
 
     _textBeforeListen = slashHelper.cleanText;
     _liveTextWorker?.dispose();
@@ -542,7 +554,7 @@ class AiController extends GetxController with WidgetsBindingObserver {
 
     switch (result) {
       case ESpeechListenResult.disconnected:
-        AppSnackbar.error(AppLocales.ai.aiTranscriptionFailed.tr);
+        AppSnackbar.warning(AppLocales.common.connectionInterrupted.tr);
       case ESpeechListenResult.permissionDenied:
         await _permissions.promptMicrophoneSettings();
       case ESpeechListenResult.failed:
@@ -597,13 +609,23 @@ class AiController extends GetxController with WidgetsBindingObserver {
       AppSnackbar.error(AppLocales.ai.aiTtsEmpty.tr);
       return;
     }
+    if (!requireOnline()) return;
 
     activeTtsMessageId.value = msg.id;
     isTtsLoading.value = true;
+    _ttsLoadingTimeoutTimer?.cancel();
+    _ttsLoadingTimeoutTimer = Timer(const Duration(seconds: 25), () {
+      if (activeTtsMessageId.value == msg.id && isTtsLoading.value) {
+        isTtsLoading.value = false;
+        activeTtsMessageId.value = null;
+        AppSnackbar.warning(AppLocales.common.connectionInterrupted.tr);
+      }
+    });
 
     try {
       final response = await _speech.textToSpeech(msg.id);
       if (!response.success) {
+        _ttsLoadingTimeoutTimer?.cancel();
         AppSnackbar.error(response.error ?? response.message);
         activeTtsMessageId.value = null;
         isTtsLoading.value = false;
@@ -611,6 +633,7 @@ class AiController extends GetxController with WidgetsBindingObserver {
       }
 
       if (activeTtsMessageId.value != msg.id) {
+        _ttsLoadingTimeoutTimer?.cancel();
         isTtsLoading.value = false;
         return;
       }
@@ -620,7 +643,10 @@ class AiController extends GetxController with WidgetsBindingObserver {
       }
     } catch (e) {
       debugPrint('[AiController] Error queueing TTS: $e');
-      AppSnackbar.error(AppLocales.ai.aiTtsFailed.tr);
+      _ttsLoadingTimeoutTimer?.cancel();
+      AppSnackbar.error(
+        friendlyNetworkError(e, fallback: AppLocales.ai.aiTtsFailed.tr),
+      );
       activeTtsMessageId.value = null;
       isTtsLoading.value = false;
     }
@@ -650,6 +676,7 @@ class AiController extends GetxController with WidgetsBindingObserver {
   }
 
   Future<void> stopSpeaking() async {
+    _ttsLoadingTimeoutTimer?.cancel();
     await _speech.stopPlayback();
     isTtsLoading.value = false;
     activeTtsMessageId.value = null;

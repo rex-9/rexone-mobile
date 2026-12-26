@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:rexone_mobile/constants/constants.dart';
+import 'package:rexone_mobile/helpers/network.helper.dart';
 
 import 'payment.controller.dart';
 
@@ -174,8 +175,9 @@ class CheckoutController extends GetxController {
     _hasLoadedOnce = true;
     if (!isClosed) {
       isLoading.value = false;
-      loadError.value = message.trim().isNotEmpty
-          ? message.trim()
+      final trimmed = message.trim();
+      loadError.value = trimmed.isNotEmpty
+          ? friendlyNetworkError(trimmed, fallback: trimmed)
           : AppLocales.payment.invalidCheckout.tr;
     }
   }

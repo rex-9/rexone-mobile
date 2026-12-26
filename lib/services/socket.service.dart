@@ -253,6 +253,27 @@ class SocketService extends GetxService with WidgetsBindingObserver {
     connect(token);
   }
 
+  /// Recycles a potentially half-open WebSocket when the OS switches network
+  /// routes (for example Wi-Fi <-> Cellular or VPN toggle) while online.
+  void handleNetworkRouteChanged() {
+    final token = _token;
+    if (token == null || token.isEmpty) return;
+    if (!isConnected.value) {
+      reconnectIfNeeded();
+      return;
+    }
+
+    final frameStale =
+        _lastFrameAt == null ||
+        DateTime.now().difference(_lastFrameAt!) >= const Duration(seconds: 4);
+    if (!frameStale) return;
+
+    debugPrint(
+      '🔌 [SocketService] Network route switched - recycling socket immediately',
+    );
+    _recycleSocket(resetAttempts: true);
+  }
+
   void _recycleSocket({bool resetAttempts = false}) {
     final token = _token;
     if (token == null || token.isEmpty) return;

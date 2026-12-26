@@ -45,6 +45,7 @@ class FeedbackController extends GetxController {
       AppSnackbar.warning('Please enter your feedback');
       return false;
     }
+    if (!requireOnline()) return false;
 
     try {
       isSubmitting.value = true;
@@ -86,14 +87,18 @@ class FeedbackController extends GetxController {
         return true;
       } else {
         AppSnackbar.error(
-          response.message.isNotEmpty
+          response.isNetworkError
               ? response.message
-              : 'Failed to submit feedback. Please try again.',
+              : (response.message.isNotEmpty
+                    ? response.message
+                    : AppLocales.common.error.tr),
         );
         return false;
       }
     } catch (e) {
-      AppSnackbar.error('Failed to submit feedback: $e');
+      AppSnackbar.error(
+        friendlyNetworkError(e, fallback: AppLocales.common.error.tr),
+      );
       return false;
     } finally {
       isSubmitting.value = false;

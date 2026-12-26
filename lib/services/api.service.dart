@@ -1,4 +1,7 @@
 // lib/services/api.service.dart
+import 'dart:async';
+import 'dart:io';
+
 import 'package:get/get.dart';
 import 'package:get/get_connect/http/src/request/request.dart';
 import 'package:rexone_mobile/config/config.dart';
@@ -15,6 +18,61 @@ import '../modules/setting/setting.dart';
 
 class ApiService extends GetConnect {
   static const String sessionReplacedError = 'Active session not found';
+
+  static final RegExp _rawTransportErrorRegex = RegExp(
+    r'SocketException|TimeoutException|HandshakeException|TlsException|'
+    r'ClientException|HttpException|WebSocketException|CERTIFICATE_VERIFY_FAILED|'
+    r'connection timed out|Failed host lookup|Connection reset by peer|'
+    r'Connection refused|Connection closed|Network is unreachable|'
+    r'No route to host|Broken pipe|Software caused connection abort|'
+    r'OS Error|Future not completed|ERR_INTERNET_DISCONNECTED|'
+    r'ERR_NAME_NOT_RESOLVED|ERR_CONNECTION_|NSURLErrorDomain|errno',
+    caseSensitive: false,
+  );
+
+  /// Returns true when an error or HTTP status code represents a transport,
+  /// offline, timeout, DNS, TLS, gateway, or VPN/firewall connectivity failure.
+  static bool isTransportError(Object? error, {int? statusCode}) {
+    if (statusCode == 0 ||
+        statusCode == 502 ||
+        statusCode == 503 ||
+        statusCode == 504) {
+      return true;
+    }
+    if (error is SocketException ||
+        error is TimeoutException ||
+        error is HandshakeException ||
+        error is TlsException ||
+        error is HttpException) {
+      return true;
+    }
+    if (error != null && _rawTransportErrorRegex.hasMatch(error.toString())) {
+      return true;
+    }
+    return false;
+  }
+
+  /// Replaces low-level Dart/socket transport strings with a calm user-facing
+  /// internet connection and VPN notice while preserving real backend
+  /// validation messages.
+  static String sanitizeTransportMessage(String? raw, {int? statusCode}) {
+    if (statusCode == 0 ||
+        statusCode == 502 ||
+        statusCode == 503 ||
+        statusCode == 504) {
+      return AppLocales.common.connectionInterrupted.tr;
+    }
+    final trimmed = raw?.trim() ?? '';
+    if (trimmed.isEmpty) {
+      return statusCode != null
+          ? HttpStatusMap.getMessage(statusCode)
+          : AppLocales.common.connectionInterrupted.tr;
+    }
+    if (_rawTransportErrorRegex.hasMatch(trimmed)) {
+      return AppLocales.common.connectionInterrupted.tr;
+    }
+    return trimmed;
+  }
 
   @override
   void onInit() {
@@ -225,7 +283,7 @@ class ApiService extends GetConnect {
         ? Map<String, dynamic>.from(body[ApiKeys.status] as Map)
         : <String, dynamic>{};
     final statusCode =
-        status[ApiKeys.code] as int? ?? response.statusCode ?? 500;
+        status[ApiKeys.code] as int? ?? response.statusCode ?? 0;
     final data = body[ApiKeys.data];
     final meta = body[ApiKeys.meta] is Map
         ? Map<String, dynamic>.from(body[ApiKeys.meta] as Map)
@@ -249,11 +307,12 @@ class ApiService extends GetConnect {
       //   // Analytics not initialized, ignore
       // }
       return ApiResponse.error(
-        message:
-            status[ApiKeys.error] as String? ??
-            status[ApiKeys.message] as String? ??
-            response.statusText ??
-            HttpStatusMap.getMessage(statusCode),
+        message: sanitizeTransportMessage(
+          status[ApiKeys.error] as String? ??
+              status[ApiKeys.message] as String? ??
+              response.statusText,
+          statusCode: statusCode,
+        ),
         statusCode: statusCode,
         data: parsedData,
         error: status[ApiKeys.error] as String?,
@@ -284,16 +343,19 @@ class ApiService extends GetConnect {
         ? Map<String, dynamic>.from(body[ApiKeys.status] as Map)
         : <String, dynamic>{};
     final statusCode =
-        status[ApiKeys.code] as int? ?? response.statusCode ?? 500;
+        status[ApiKeys.code] as int? ?? response.statusCode ?? 0;
     final data = body[ApiKeys.data];
     final meta = body[ApiKeys.meta];
 
-    final isSuccess = status[ApiKeys.success] as bool? ?? false;
-    final msg =
+    final isSuccess =
+        (status[ApiKeys.success] as bool? ?? false) && !response.hasError;
+    final rawMsg =
         status[ApiKeys.message] as String? ??
         status[ApiKeys.error] as String? ??
-        response.statusText ??
-        HttpStatusMap.getMessage(statusCode);
+        response.statusText;
+    final msg = isSuccess
+        ? (rawMsg ?? HttpStatusMap.getMessage(statusCode))
+        : sanitizeTransportMessage(rawMsg, statusCode: statusCode);
 
     final List<T> records = [];
     if (data is List) {

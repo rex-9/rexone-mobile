@@ -5,6 +5,7 @@ import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:rexone_mobile/constants/constants.dart';
 import 'package:rexone_mobile/design/design.dart';
+import 'package:rexone_mobile/helpers/network.helper.dart';
 import 'package:rexone_mobile/routes/routes.dart';
 import 'package:rexone_mobile/services/analytics.service.dart';
 
@@ -464,6 +465,7 @@ class PaymentController extends GetxController
 
   Future<void> startCheckout(String productId, {String? couponCode}) async {
     if (isStartingCheckout.value) return;
+    if (!requireOnline()) return;
     isStartingCheckout.value = true;
     try {
       final effectiveCode = couponCode ?? appliedCoupon.value?.code;
@@ -511,7 +513,9 @@ class PaymentController extends GetxController
       }
     } catch (e) {
       AppSnackbar.error(
-        AppLocales.payment.checkoutFailed.trParams({'error': e.toString()}),
+        AppLocales.payment.checkoutFailed.trParams({
+          'error': friendlyNetworkError(e),
+        }),
       );
     } finally {
       isStartingCheckout.value = false;
@@ -521,6 +525,7 @@ class PaymentController extends GetxController
   Future<bool> applyCoupon(String code, String productId) async {
     if (isValidatingCoupon.value) return false;
     if (couponCooldownSecondsLeft.value > 0) return false;
+    if (!requireOnline()) return false;
 
     final cleanCode = code.trim().toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
     if (cleanCode.isEmpty) {
@@ -555,7 +560,7 @@ class PaymentController extends GetxController
     } catch (e) {
       appliedCoupon.value = null;
       couponError.value = AppLocales.payment.couponValidationFailed.trParams({
-        'error': e.toString(),
+        'error': friendlyNetworkError(e),
       });
       return false;
     } finally {
@@ -587,6 +592,7 @@ class PaymentController extends GetxController
   }
 
   Future<void> cancelSubscription(String subscriptionId) async {
+    if (!requireOnline()) return;
     if (subscriptionId.isEmpty ||
         !mutatingSubscriptionIds.add(subscriptionId)) {
       return;
@@ -600,13 +606,16 @@ class PaymentController extends GetxController
         AppSnackbar.error(res.error ?? res.message);
       }
     } catch (e) {
-      AppSnackbar.error(AppLocales.payment.cancelFailed.tr);
+      AppSnackbar.error(
+        friendlyNetworkError(e, fallback: AppLocales.payment.cancelFailed.tr),
+      );
     } finally {
       mutatingSubscriptionIds.remove(subscriptionId);
     }
   }
 
   Future<void> resumeSubscription(String subscriptionId) async {
+    if (!requireOnline()) return;
     if (subscriptionId.isEmpty ||
         !mutatingSubscriptionIds.add(subscriptionId)) {
       return;
@@ -620,7 +629,9 @@ class PaymentController extends GetxController
         AppSnackbar.error(res.error ?? res.message);
       }
     } catch (e) {
-      AppSnackbar.error(AppLocales.payment.resumeFailed.tr);
+      AppSnackbar.error(
+        friendlyNetworkError(e, fallback: AppLocales.payment.resumeFailed.tr),
+      );
     } finally {
       mutatingSubscriptionIds.remove(subscriptionId);
     }

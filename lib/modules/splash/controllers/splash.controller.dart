@@ -55,6 +55,7 @@ class SplashController extends GetxController with WidgetsBindingObserver {
   }
 
   Future<void> checkAppVersion() async {
+    if (!isDeviceOnline()) return;
     try {
       final result = await _version.getCurrent(
         version: AppInfo.version,

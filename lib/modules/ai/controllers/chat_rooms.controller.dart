@@ -293,7 +293,7 @@ class ChatRoomsController extends GetxController {
 
     switch (result) {
       case ESpeechListenResult.disconnected:
-        AppSnackbar.error(AppLocales.ai.aiTranscriptionFailed.tr);
+        AppSnackbar.warning(AppLocales.common.connectionInterrupted.tr);
       case ESpeechListenResult.permissionDenied:
         await _permissions.promptMicrophoneSettings();
       case ESpeechListenResult.failed:

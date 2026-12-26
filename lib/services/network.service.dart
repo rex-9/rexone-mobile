@@ -4,6 +4,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import '../design/design.dart';
+import 'socket.service.dart';
 
 /// Network connectivity service monitoring device internet state.
 /// Displays offline banner until reconnected, then briefly shows green restored status for 3s.
@@ -12,10 +13,12 @@ class NetworkService extends GetxService {
   final RxBool isOnline = true.obs;
   final RxBool isBannerVisible = false.obs;
   final RxBool isRestored = false.obs;
+  final RxInt networkChangeCount = 0.obs;
 
   StreamSubscription<List<ConnectivityResult>>? _subscription;
   Timer? _restoreTimer;
   bool _hasInitialCheck = false;
+  String _lastRouteSignature = '';
 
   NetworkService({this.autoInit = true});
 
@@ -65,6 +68,7 @@ class NetworkService extends GetxService {
     _hasInitialCheck = true;
     final isConnected = _isResultConnected(results);
     isOnline.value = isConnected;
+    _lastRouteSignature = isConnected ? _routeSignature(results) : '';
 
     if (!isConnected) {
       isBannerVisible.value = true;
@@ -87,12 +91,22 @@ class NetworkService extends GetxService {
     if (!isConnected) {
       // Transition to OFFLINE
       _restoreTimer?.cancel();
+      _lastRouteSignature = '';
       isOnline.value = false;
       isRestored.value = false;
       isBannerVisible.value = true;
     } else {
+      final nextSignature = _routeSignature(results);
+      final routeSwitched =
+          isOnline.value &&
+          _lastRouteSignature.isNotEmpty &&
+          nextSignature.isNotEmpty &&
+          nextSignature != _lastRouteSignature;
+      _lastRouteSignature = nextSignature;
+      final wasOffline = !isOnline.value || isBannerVisible.value;
+
       // Transition to ONLINE
-      if (!isOnline.value || isBannerVisible.value) {
+      if (wasOffline) {
         // Was previously offline: show green restored banner for 3 seconds
         isOnline.value = true;
         isRestored.value = true;
@@ -108,7 +122,25 @@ class NetworkService extends GetxService {
         isRestored.value = false;
         isBannerVisible.value = false;
       }
+
+      if (wasOffline && Get.isRegistered<SocketService>()) {
+        Get.find<SocketService>().reconnectIfNeeded();
+      } else if (routeSwitched) {
+        networkChangeCount.value++;
+        if (Get.isRegistered<SocketService>()) {
+          Get.find<SocketService>().handleNetworkRouteChanged();
+        }
+      }
     }
+  }
+
+  String _routeSignature(List<ConnectivityResult> results) {
+    final active = results
+        .where((r) => r != ConnectivityResult.none)
+        .map((r) => r.name)
+        .toList()
+      ..sort();
+    return active.join(',');
   }
 
   bool _isResultConnected(List<ConnectivityResult> results) {
@@ -134,6 +166,8 @@ class NetworkService extends GetxService {
   void reset() {
     _restoreTimer?.cancel();
     _hasInitialCheck = false;
+    _lastRouteSignature = '';
+    networkChangeCount.value = 0;
     isOnline.value = true;
     isBannerVisible.value = false;
     isRestored.value = false;

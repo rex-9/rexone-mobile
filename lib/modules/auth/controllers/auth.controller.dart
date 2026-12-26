@@ -99,6 +99,9 @@ class AuthController extends GetxController {
         currentUser.value = storedUser;
         isLoggedIn.value = true;
       }
+      if (storedUser != null && !isDeviceOnline()) {
+        return;
+      }
       // Validate session with backend
       await getCurrentUser();
     } else {
@@ -191,6 +194,7 @@ class AuthController extends GetxController {
   // Handle continue from auth page
   Future<void> handleContinue() async {
     if (!validateEmail()) return;
+    if (!requireOnline()) return;
 
     final status = await peekUser(email.value);
 
@@ -303,6 +307,7 @@ class AuthController extends GetxController {
       AppSnackbar.error(AppLocales.auth.signInPasscode.passcode6Digits.tr);
       return;
     }
+    if (!requireOnline()) return;
 
     try {
       final response = await _auth.signIn(
@@ -320,6 +325,8 @@ class AuthController extends GetxController {
         AppSnackbar.success(response.message);
         _startResendCountdown(30);
         AppRoutes.toConfirmEmail(email: email.value);
+      } else if (response.isNetworkError) {
+        AppSnackbar.error(response.message);
       } else {
         signinPin.triggerError();
 
@@ -337,7 +344,10 @@ class AuthController extends GetxController {
       }
     } catch (e, stk) {
       AppSnackbar.error(
-        AppLocales.auth.signInPasscode.signInFailed.tr,
+        friendlyNetworkError(
+          e,
+          fallback: AppLocales.auth.signInPasscode.signInFailed.tr,
+        ),
         e: e,
         stk: stk,
       );
@@ -346,6 +356,7 @@ class AuthController extends GetxController {
 
   // Step 2b: Send confirmation code (for new user registration)
   Future<void> sendConfirmationOTPCode() async {
+    if (!requireOnline()) return;
     try {
       final response = await _auth.sendConfirmationOTPCode(
         SendConfirmationOtpRequest(signinKey: email.value),
@@ -369,6 +380,7 @@ class AuthController extends GetxController {
 
   // Step 3: Confirm code (for new user)
   Future<void> confirmOTPCode(String code) async {
+    if (!requireOnline()) return;
     try {
       final response = await _auth.confirmOTPCode(
         ConfirmOtpRequest(signinKey: email.value, confirmationCode: code),
@@ -393,6 +405,7 @@ class AuthController extends GetxController {
 
   // Register new user with full details
   Future<void> signUp() async {
+    if (!requireOnline()) return;
     final nameError = FullnameValidator.error(fullName.value);
     if (nameError != null) {
       AppSnackbar.error(nameError);
@@ -487,6 +500,7 @@ class AuthController extends GetxController {
 
   Future<void> signInWithGoogle() async {
     if (_isGoogleSigningIn) return;
+    if (!requireOnline()) return;
     _isGoogleSigningIn = true;
     try {
       final GoogleSignInAccount user;
@@ -623,6 +637,7 @@ class AuthController extends GetxController {
 
   // Get current user
   Future<void> getCurrentUser() async {
+    if (!isDeviceOnline()) return;
     try {
       final response = await _auth.getCurrentUser();
       if (response.success && response.data != null) {
@@ -674,6 +689,7 @@ class AuthController extends GetxController {
   // Forgot password: email a reset link (60s resend countdown).
   Future<void> forgotPassword() async {
     if (!validateEmail()) return;
+    if (!requireOnline()) return;
     try {
       final response = await _auth.forgotPassword(
         ForgotPasswordRequest(email: email.value),

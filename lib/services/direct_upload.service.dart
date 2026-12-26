@@ -223,7 +223,7 @@ class DirectUploadService {
           if (attempt == maxPartAttempts) {
             await abortUpload(assetId);
             return DirectUploadResult(
-              error: error.toString(),
+              error: ApiService.sanitizeTransportMessage(error.toString()),
               statusCode: 503,
               stackTrace: stackTrace,
             );

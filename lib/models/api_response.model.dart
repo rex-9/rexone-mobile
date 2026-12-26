@@ -6,6 +6,12 @@ class ApiResponse<T> {
   final T? data;
   final Map<String, dynamic>? meta;
 
+  bool get isNetworkError =>
+      statusCode == 0 ||
+      statusCode == 502 ||
+      statusCode == 503 ||
+      statusCode == 504;
+
   const ApiResponse({
     required this.statusCode,
     required this.success,

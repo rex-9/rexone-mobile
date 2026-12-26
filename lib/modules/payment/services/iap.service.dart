@@ -6,6 +6,7 @@ import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:rexone_mobile/constants/constants.dart';
 import 'package:rexone_mobile/design/design.dart';
 import 'package:rexone_mobile/helpers/app_info.helper.dart';
+import 'package:rexone_mobile/helpers/network.helper.dart';
 import 'package:rexone_mobile/modules/auth/auth.dart';
 import '../models/models.dart';
 import '../controllers/payment.controller.dart';
@@ -251,6 +252,7 @@ class InAppPurchaseService extends GetxService {
       AppSnackbar.error(AppLocales.payment.iap.disabled.tr);
       return false;
     }
+    if (!requireOnline()) return false;
 
     if (product.recurring &&
         Get.isRegistered<PaymentController>() &&
@@ -322,7 +324,9 @@ class InAppPurchaseService extends GetxService {
       isPurchasing.value = false;
       _currentPurchasingProductId = null;
       AppSnackbar.error(
-        AppLocales.payment.iap.initiateFailed.trParams({'error': e.toString()}),
+        AppLocales.payment.iap.initiateFailed.trParams({
+          'error': friendlyNetworkError(e),
+        }),
       );
       return false;
     }
@@ -336,6 +340,7 @@ class InAppPurchaseService extends GetxService {
       AppSnackbar.error(AppLocales.payment.iap.disabled.tr);
       return;
     }
+    if (!requireOnline()) return;
 
     isRestoring.value = true;
     _restoredReceiptsInSession = 0;
@@ -382,7 +387,9 @@ class InAppPurchaseService extends GetxService {
         AppSnackbar.info(AppLocales.payment.iap.accountSubscriptionSynced.tr);
       } else {
         AppSnackbar.error(
-          AppLocales.payment.iap.restoreFailed.trParams({'error': e.toString()}),
+          AppLocales.payment.iap.restoreFailed.trParams({
+            'error': friendlyNetworkError(e),
+          }),
         );
       }
     } finally {

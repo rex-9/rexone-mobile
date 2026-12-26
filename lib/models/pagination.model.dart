@@ -39,6 +39,12 @@ class PaginatedResponse<T> {
   final int statusCode;
   final bool success;
 
+  bool get isNetworkError =>
+      statusCode == 0 ||
+      statusCode == 502 ||
+      statusCode == 503 ||
+      statusCode == 504;
+
   const PaginatedResponse({
     required this.records,
     this.pagination,

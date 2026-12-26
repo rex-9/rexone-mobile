@@ -44,6 +44,7 @@ class ProfileController extends GetxController {
   }
 
   Future<void> save() async {
+    if (!requireOnline()) return;
     final name = nameController.text.trim();
     final username = usernameController.text.trim().toLowerCase();
 
@@ -100,6 +101,7 @@ class ProfileController extends GetxController {
   }
 
   Future<void> discardCurrentUser() async {
+    if (!requireOnline()) return;
     AppLoading.show();
     try {
       final res = await _profile.discardCurrentUser();

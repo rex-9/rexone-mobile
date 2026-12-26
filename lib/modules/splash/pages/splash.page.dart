@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:rexone_mobile/constants/constants.dart';
@@ -79,10 +81,97 @@ class SplashPage extends GetView<SplashController> {
           );
         }
 
-        return const Center(
-          child: AppLoading(type: LoadingType.pulse, size: LoadingSize.xlarge),
+        return Center(
+          child: Padding(
+            padding: Design.spacing.padding(Design.spacing.xl),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const AppLoading(
+                  type: LoadingType.pulse,
+                  size: LoadingSize.xlarge,
+                ),
+                SizedBox(height: Design.spacing.xl),
+                const _DelayedVpnHint(),
+              ],
+            ),
+          ),
         );
       }),
+    );
+  }
+}
+
+class _DelayedVpnHint extends StatefulWidget {
+  const _DelayedVpnHint();
+
+  @override
+  State<_DelayedVpnHint> createState() => _DelayedVpnHintState();
+}
+
+class _DelayedVpnHintState extends State<_DelayedVpnHint> {
+  Timer? _timer;
+  bool _visible = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _visible = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return AnimatedOpacity(
+      opacity: _visible ? 1 : 0,
+      duration: Design.timers.animationDuration,
+      child: _visible
+          ? Container(
+              padding: EdgeInsets.symmetric(
+                horizontal: Design.spacing.md,
+                vertical: Design.spacing.sm + 4,
+              ),
+              decoration: BoxDecoration(
+                color: colors.surface,
+                borderRadius: BorderRadius.circular(Design.spacing.radiusLarge),
+                border: Border.all(
+                  color: colors.border.withValues(alpha: 0.6),
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 1),
+                    child: Icon(
+                      Design.icons.info,
+                      size: 16,
+                      color: colors.primary,
+                    ),
+                  ),
+                  SizedBox(width: Design.spacing.sm),
+                  Flexible(
+                    child: Text(
+                      AppLocales.common.vpnHint.tr,
+                      style: context.typo.caption.copyWith(
+                        color: colors.textSecondary,
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          : const SizedBox.shrink(),
     );
   }
 }

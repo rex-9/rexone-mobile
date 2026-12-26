@@ -13,6 +13,7 @@ import 'package:rexone_mobile/data/local/local.dart';
 import 'package:rexone_mobile/helpers/helpers.dart';
 import 'package:rexone_mobile/models/asset.model.dart';
 import 'package:rexone_mobile/models/media.model.dart';
+import 'package:rexone_mobile/services/api.service.dart';
 import 'package:rexone_mobile/services/media.service.dart';
 import 'package:rexone_mobile/services/media_download_notification.service.dart';
 import 'package:rexone_mobile/services/storage.service.dart';
@@ -197,6 +198,7 @@ class MediaDownloadService extends GetxService {
     if (asset.id.isEmpty) {
       throw const MediaDownloadException('Invalid asset id');
     }
+    if (!requireOnline()) return;
     final encrypt = _shouldEncryptAsset(asset);
     if (encrypt && AppConfig.offlineEncryptionKey.isEmpty) {
       throw const MediaDownloadException(
@@ -295,7 +297,10 @@ class MediaDownloadService extends GetxService {
         throw const MediaDownloadException('Unable to enqueue media download');
       }
     } catch (error) {
-      await _failDownload(asset.id, error.toString());
+      await _failDownload(
+        asset.id,
+        ApiService.sanitizeTransportMessage(error.toString()),
+      );
       rethrow;
     }
   }
@@ -1291,6 +1296,7 @@ class MediaDownloadService extends GetxService {
   }
 
   Future<void> _failDownload(String assetId, String message) async {
+    final cleanMessage = ApiService.sanitizeTransportMessage(message);
     await _deleteTempFiles(assetId);
     _pendingPlans.remove(assetId);
     _completedSubtitleIds.remove(assetId);
@@ -1302,7 +1308,7 @@ class MediaDownloadService extends GetxService {
         entry.copyWith(
           state: EMediaDownloadState.failed,
           progress: 0,
-          errorMessage: message,
+          errorMessage: cleanMessage,
         ),
       );
     }
@@ -1311,7 +1317,7 @@ class MediaDownloadService extends GetxService {
       _db?.updateDownloadState(
         assetId: assetId,
         state: EMediaDownloadState.failed.storageValue,
-        errorMessage: message,
+        errorMessage: cleanMessage,
       ),
     );
 
@@ -1319,7 +1325,7 @@ class MediaDownloadService extends GetxService {
       assetId: assetId,
       title: entry?.title ?? assetId,
       success: false,
-      errorMessage: message,
+      errorMessage: cleanMessage,
     );
   }
 

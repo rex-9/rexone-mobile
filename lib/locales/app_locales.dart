@@ -170,6 +170,9 @@ class _CommonLocales {
   final connectionLost = 'common.connection_lost';
   final connectionRestored = 'common.connection_restored';
   final noInternet = 'common.no_internet';
+  final offlineFeatureAlert = 'common.offline_feature_alert';
+  final connectionInterrupted = 'common.connection_interrupted';
+  final vpnHint = 'common.vpn_hint';
   final today = 'common.today';
   final yesterday = 'common.yesterday';
   final tomorrow = 'common.tomorrow';
